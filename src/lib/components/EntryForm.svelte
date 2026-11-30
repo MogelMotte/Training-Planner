@@ -44,6 +44,7 @@
 
 	const placeholders: Record<EntryType, string> = {
 		appointment: 'z. B. Arzttermin, Teambesprechung',
+		physio: 'z. B. Physiotherapie, Massage, Tape',
 		exam: 'z. B. Mathe-Klausur',
 		competition: 'z. B. Swiss Cup Villars',
 		camp: 'z. B. Trainingslager Arco',

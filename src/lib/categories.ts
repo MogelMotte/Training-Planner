@@ -10,6 +10,7 @@ import {
 	GraduationCap,
 	HeartPulse,
 	Mountain,
+	Stethoscope,
 	Tent,
 	Thermometer,
 	Trophy
@@ -31,12 +32,13 @@ export const isCategory = (v: string): v is Category => v in CATEGORIES;
 
 // --- Weitere Eintragstypen -------------------------------------------------------------
 
-export type EntryType = 'appointment' | 'exam' | 'competition' | 'camp' | 'absence';
+export type EntryType = 'appointment' | 'physio' | 'exam' | 'competition' | 'camp' | 'absence';
 export type EventType = 'training' | EntryType;
 
 /** `slug` wird in URLs verwendet (/eintrag/neu/termin). */
 export const ENTRY_TYPES = {
 	appointment: { label: 'Termin', slug: 'termin', color: '#6366f1', icon: CalendarClock },
+	physio: { label: 'Physio', slug: 'physio', color: '#d946ef', icon: Stethoscope },
 	exam: { label: 'Klausur', slug: 'klausur', color: '#f59e0b', icon: GraduationCap },
 	competition: { label: 'Wettkampf', slug: 'wettkampf', color: '#ec4899', icon: Trophy },
 	camp: { label: 'Trainingslager', slug: 'trainingslager', color: '#14b8a6', icon: Tent },

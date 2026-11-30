@@ -23,6 +23,7 @@
 	import { eventStyle } from '#lib/categories.ts';
 	import { labelFullDate, labelShortDate } from '#lib/dates.ts';
 	import { formatRest } from '#lib/training.ts';
+	import { runInfo } from '#lib/video/labels.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -244,27 +245,28 @@
 							<h2 class="flex items-baseline justify-between font-bold">
 								{g.label}<span class="text-xs font-normal text-muted">{g.videos.length}</span>
 							</h2>
-							<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+							<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
 								{#each g.videos as v (v.id)}
 									<VideoCard
 										id={v.id}
 										hasThumb={v.has_thumb}
 										durationMs={v.duration_ms}
-										title={v.run_label ?? 'Ohne Run'}
+										title={v.athlete_name}
+										run={runInfo(v)}
 									/>
 								{/each}
 							</div>
 						</section>
 					{/each}
 				{:else}
-					<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+					<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
 						{#each sortByTime(data.videos, videoSort, videoTarget) as v (v.id)}
 							<VideoCard
 								id={v.id}
 								hasThumb={v.has_thumb}
 								durationMs={v.duration_ms}
 								title={v.athlete_name}
-								subtitle={v.run_label ?? 'Ohne Run'}
+								run={runInfo(v)}
 							/>
 						{/each}
 					</div>

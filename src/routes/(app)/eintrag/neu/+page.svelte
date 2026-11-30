@@ -10,6 +10,10 @@
 	const q = $derived(data.query);
 	const types = $derived(ENTRY_TYPE_KEYS.filter((k) => k !== 'absence' || !isCoach));
 	const TrainingIcon = CATEGORIES.wand.icon;
+	// Ungerade Anzahl: letzte Kachel über die volle Breite, damit keine Lücke bleibt
+	const regular = $derived(types.filter((k) => k !== 'absence'));
+	const wide = (key: string, i: number) =>
+		key === 'absence' || (regular.length % 2 === 1 && i === regular.length - 1);
 </script>
 
 <svelte:head><title>Neuer Eintrag · Speed Planner</title></svelte:head>
@@ -31,13 +35,12 @@
 			</span>
 		</a>
 	{/if}
-	{#each types as key (key)}
+	{#each types as key, i (key)}
 		{@const t = ENTRY_TYPES[key]}
 		{@const Icon = t.icon}
 		<a
 			href="/eintrag/neu/{t.slug}{q}"
-			class="flex flex-col items-start gap-3 card p-4 transition hover:border-muted {key ===
-			'absence'
+			class="flex flex-col items-start gap-3 card p-4 transition hover:border-muted {wide(key, i)
 				? 'col-span-2'
 				: ''}"
 		>

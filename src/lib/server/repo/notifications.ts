@@ -10,7 +10,8 @@ export type NotificationType =
 	| 'group_removed'
 	| 'password_reset_created'
 	| 'absence_reported'
-	| 'note_added';
+	| 'note_added'
+	| 'athlete_note_added';
 
 export interface Notification {
 	id: string;
@@ -99,6 +100,8 @@ export function notificationText(n: { type: string; data: Record<string, string>
 		}
 		case 'note_added':
 			return `${who} hat dir eine neue Notiz zu „${n.data.topic}“ geschrieben.`;
+		case 'athlete_note_added':
+			return `${who} hat eine eigene Notiz zu „${n.data.topic}“ geschrieben.`;
 		default:
 			return 'Neue Benachrichtigung';
 	}

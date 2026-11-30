@@ -59,7 +59,7 @@ describe('Coach-Notizen', () => {
 	});
 
 	it('schreiben: nur verbundene Coaches, mit Verlauf und Benachrichtigung', async () => {
-		await expect(addNote(t.db, mia, note())).rejects.toThrow(UserError);
+		await expect(addNote(t.db, leo, note())).rejects.toThrow(UserError);
 		await expect(addNote(t.db, stranger, note())).rejects.toThrow(UserError);
 		await expect(addNote(t.db, coach, note({ topic: 'quatsch' }))).rejects.toThrow(/Thema/);
 		await expect(addNote(t.db, coach, note({ date: '2999-01-01' }))).rejects.toThrow(/Zukunft/);
@@ -78,8 +78,8 @@ describe('Coach-Notizen', () => {
 
 	it('bearbeiten/löschen nur eigene Notizen', async () => {
 		const [latest] = await listNotes(t.db, mia.id); // von coach2? nach Datum sortiert
-		const own = (await listNotes(t.db, mia.id)).find((n) => n.coach_id === coach.id)!;
-		const foreign = (await listNotes(t.db, mia.id)).find((n) => n.coach_id === coach2.id)!;
+		const own = (await listNotes(t.db, mia.id)).find((n) => n.author_id === coach.id)!;
+		const foreign = (await listNotes(t.db, mia.id)).find((n) => n.author_id === coach2.id)!;
 		expect(latest).toBeDefined();
 		await expect(
 			updateNote(t.db, coach, foreign.id, { date: '2026-11-20', text: 'x' })
@@ -104,11 +104,15 @@ describe('Kraftwerte', () => {
 			date: '2026-11-01',
 			...over
 		});
-		await expect(addStrengthValue(t.db, mia, v())).rejects.toThrow(UserError);
+		await expect(addStrengthValue(t.db, leo, v())).rejects.toThrow(UserError);
+		await expect(addStrengthValue(t.db, stranger, v())).rejects.toThrow(UserError);
 		await expect(addStrengthValue(t.db, coach, v({ exercise: 'sonstiges' }))).rejects.toThrow(
 			/Übung/
 		);
 		await expect(addStrengthValue(t.db, coach, v({ weightKg: 0 }))).rejects.toThrow(/Gewicht/);
+		await expect(addStrengthValue(t.db, coach, v({ exercise: 'custom:x' }))).rejects.toThrow(
+			/Übung/
+		);
 		await expect(addStrengthValue(t.db, coach, v({ kind: 'workset' }))).rejects.toThrow(
 			/Wiederholungen/
 		);
@@ -133,5 +137,61 @@ describe('Kraftwerte', () => {
 		const o = await notesOverview(t.db, coach.id);
 		expect(o.map((a) => a.name).sort()).toEqual(['Leo', 'Mia']);
 		expect(o.find((a) => a.name === 'Mia')?.note_count).toBeGreaterThan(0);
+	});
+});
+
+describe('Einträge von Athlet:innen selbst', () => {
+	it('Notiz und Kraftwerte für sich selbst, Coaches werden benachrichtigt', async () => {
+		await addNote(t.db, mia, {
+			athleteId: mia.id,
+			area: 'wand',
+			topic: 'mid',
+			date: '2026-11-25',
+			text: 'Heute fühlte sich der Mid-Skip leicht an.'
+		});
+		const own = (await listNotes(t.db, mia.id)).find((n) => n.topic === 'mid')!;
+		expect(own.author_id).toBe(mia.id);
+		for (const c of [coach, coach2]) {
+			const n = await listNotifications(t.db, c.id);
+			expect(n.some((x) => x.type === 'athlete_note_added' && x.data.topic === 'Mid-Skip')).toBe(
+				true
+			);
+		}
+		// Coach kann die Notiz der Athletin nicht ändern, sie selbst schon
+		await expect(updateNote(t.db, coach, own.id, { date: own.date, text: 'x' })).rejects.toThrow(
+			UserError
+		);
+		await updateNote(t.db, mia, own.id, {
+			date: own.date,
+			text: 'Mid-Skip leicht, Leiter schwer.'
+		});
+
+		const id = await addStrengthValue(t.db, mia, {
+			athleteId: mia.id,
+			exercise: 'custom:Bulgarian Split Squats',
+			kind: 'workset',
+			weightKg: 20,
+			reps: 8,
+			date: '2026-11-25'
+		});
+		await addStrengthValue(t.db, mia, {
+			athleteId: mia.id,
+			exercise: 'bankdruecken',
+			kind: '1rm',
+			weightKg: 45,
+			reps: null,
+			date: '2026-11-25'
+		});
+		const values = await listStrengthValues(t.db, mia.id);
+		expect(values.find((x) => x.id === id)).toMatchObject({
+			exercise: 'custom:Bulgarian Split Squats',
+			author_id: mia.id
+		});
+		// nicht für andere Athlet:innen
+		await expect(
+			addNote(t.db, mia, { athleteId: leo.id, area: 'wand', topic: 'mid', date: '', text: 'x' })
+		).rejects.toThrow(UserError);
+		await expect(deleteStrengthValue(t.db, coach, id)).rejects.toThrow(UserError);
+		await deleteStrengthValue(t.db, mia, id);
 	});
 });

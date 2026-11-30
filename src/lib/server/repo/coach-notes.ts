@@ -1,13 +1,13 @@
 /**
- * Coach-Notizen pro Athlet:in (Wandparts und Kraftübungen) und Kraftwerte (1RM, Arbeitssätze).
+ * Notizen pro Athlet:in (Wandparts und Kraftübungen) und Kraftwerte (1RM, Arbeitssätze).
  *
  * Rechte:
- * - Schreiben: nur Coaches, die mit der Person verbunden sind.
- * - Lesen: die Person selbst und alle mit ihr verbundenen Coaches – sonst niemand.
- * - Bearbeiten/Löschen: nur der Coach, der den Eintrag geschrieben hat.
+ * - Schreiben: die Athlet:in selbst und alle mit ihr verbundenen Coaches.
+ * - Lesen: dieselben Personen – andere Athlet:innen sehen nichts.
+ * - Bearbeiten/Löschen: nur wer den Eintrag geschrieben hat.
  */
 import { isISODate, todayISO } from '#lib/dates.ts';
-import { isStrengthExercise, isValidTopic, topicLabel } from '#lib/notes.ts';
+import { hasStrengthValues, isValidTopic, topicLabel } from '#lib/notes.ts';
 import { formatRiotId } from '#lib/riot-id.ts';
 import { UserError } from '../errors.ts';
 import { isCoachOf } from '../permissions.ts';
@@ -17,9 +17,9 @@ import type { User } from './users.ts';
 export interface NoteRow {
 	id: string;
 	athlete_id: string;
-	coach_id: string;
-	coach_name: string;
-	coach_tag: string;
+	author_id: string;
+	author_name: string;
+	author_tag: string;
 	area: 'wand' | 'kraft';
 	topic: string;
 	date: string;
@@ -31,8 +31,8 @@ export interface NoteRow {
 export interface StrengthRow {
 	id: string;
 	athlete_id: string;
-	coach_id: string;
-	coach_name: string;
+	author_id: string;
+	author_name: string;
 	exercise: string;
 	kind: '1rm' | 'workset';
 	weight_kg: number;
@@ -41,22 +41,28 @@ export interface StrengthRow {
 	created_at: number;
 }
 
+/** Lesen und Schreiben: die Person selbst (als Athlet:in) oder ein verbundener Coach. */
+export async function canWriteNotes(db: D1Database, user: User, athleteId: string) {
+	if (user.id === athleteId) return user.role === 'athlete';
+	return user.role === 'coach' && (await isCoachOf(db, user.id, athleteId));
+}
+
 export async function canReadNotes(db: D1Database, user: User, athleteId: string) {
 	if (user.id === athleteId) return true;
 	return user.role === 'coach' && (await isCoachOf(db, user.id, athleteId));
 }
 
-async function requireWriter(db: D1Database, coach: User, athleteId: string) {
-	if (coach.role !== 'coach' || !(await isCoachOf(db, coach.id, athleteId)))
-		throw new UserError('Du kannst nur für verbundene Athlet:innen Notizen schreiben.', 403);
+async function requireWriter(db: D1Database, user: User, athleteId: string) {
+	if (!(await canWriteNotes(db, user, athleteId)))
+		throw new UserError('Du kannst hier keine Einträge schreiben.', 403);
 }
 
 export async function listNotes(db: D1Database, athleteId: string) {
 	const { results } = await db
 		.prepare(
-			`SELECT n.id, n.athlete_id, n.coach_id, u.name AS coach_name, u.tag AS coach_tag, n.area, n.topic,
+			`SELECT n.id, n.athlete_id, n.author_id, u.name AS author_name, u.tag AS author_tag, n.area, n.topic,
 				n.date, n.text, n.created_at, n.updated_at
-			 FROM coach_notes n JOIN users u ON u.id = n.coach_id
+			 FROM coach_notes n JOIN users u ON u.id = n.author_id
 			 WHERE n.athlete_id = ? ORDER BY n.date DESC, n.created_at DESC`
 		)
 		.bind(athleteId)
@@ -67,9 +73,9 @@ export async function listNotes(db: D1Database, athleteId: string) {
 export async function listStrengthValues(db: D1Database, athleteId: string) {
 	const { results } = await db
 		.prepare(
-			`SELECT s.id, s.athlete_id, s.coach_id, u.name AS coach_name, s.exercise, s.kind, s.weight_kg, s.reps,
+			`SELECT s.id, s.athlete_id, s.author_id, u.name AS author_name, s.exercise, s.kind, s.weight_kg, s.reps,
 				s.date, s.created_at
-			 FROM strength_values s JOIN users u ON u.id = s.coach_id
+			 FROM strength_values s JOIN users u ON u.id = s.author_id
 			 WHERE s.athlete_id = ? ORDER BY s.date DESC, s.created_at DESC`
 		)
 		.bind(athleteId)
@@ -91,25 +97,38 @@ function cleanText(text: string) {
 	return t;
 }
 
+/** Benachrichtigung: Coach schreibt → Athlet:in; Athlet:in schreibt → alle verbundenen Coaches. */
+async function noteNotifications(db: D1Database, author: User, athleteId: string, topic: string) {
+	if (author.id !== athleteId)
+		return [notifyStatement(db, athleteId, 'note_added', { from: formatRiotId(author), topic })];
+	const { results } = await db
+		.prepare('SELECT coach_id FROM coach_athletes WHERE athlete_id = ?')
+		.bind(athleteId)
+		.all<{ coach_id: string }>();
+	return results.map((c) =>
+		notifyStatement(db, c.coach_id, 'athlete_note_added', { from: formatRiotId(author), topic })
+	);
+}
+
 export async function addNote(
 	db: D1Database,
-	coach: User,
+	author: User,
 	input: { athleteId: string; area: string; topic: string; date: string; text: string }
 ) {
-	await requireWriter(db, coach, input.athleteId);
+	await requireWriter(db, author, input.athleteId);
 	if (!isValidTopic(input.area, input.topic)) throw new UserError('Unbekanntes Thema.');
 	const now = Date.now();
 	const id = crypto.randomUUID();
 	await db.batch([
 		db
 			.prepare(
-				`INSERT INTO coach_notes (id, athlete_id, coach_id, area, topic, date, text, created_at, updated_at)
+				`INSERT INTO coach_notes (id, athlete_id, author_id, area, topic, date, text, created_at, updated_at)
 				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.bind(
 				id,
 				input.athleteId,
-				coach.id,
+				author.id,
 				input.area,
 				input.topic,
 				cleanDate(input.date),
@@ -117,46 +136,43 @@ export async function addNote(
 				now,
 				now
 			),
-		notifyStatement(db, input.athleteId, 'note_added', {
-			from: formatRiotId(coach),
-			topic: topicLabel(input.area, input.topic)
-		})
+		...(await noteNotifications(db, author, input.athleteId, topicLabel(input.area, input.topic)))
 	]);
 	return id;
 }
 
-async function ownNote(db: D1Database, coach: User, id: string) {
+async function ownNote(db: D1Database, user: User, id: string) {
 	const note = await db
-		.prepare('SELECT id, athlete_id, coach_id FROM coach_notes WHERE id = ?')
+		.prepare('SELECT id, athlete_id, author_id FROM coach_notes WHERE id = ?')
 		.bind(id)
-		.first<{ id: string; athlete_id: string; coach_id: string }>();
-	if (!note || note.coach_id !== coach.id)
+		.first<{ id: string; athlete_id: string; author_id: string }>();
+	if (!note || note.author_id !== user.id)
 		throw new UserError('Du kannst nur deine eigenen Notizen bearbeiten.', 403);
-	await requireWriter(db, coach, note.athlete_id);
+	await requireWriter(db, user, note.athlete_id);
 	return note;
 }
 
 export async function updateNote(
 	db: D1Database,
-	coach: User,
+	user: User,
 	id: string,
 	input: { date: string; text: string }
 ) {
-	await ownNote(db, coach, id);
+	await ownNote(db, user, id);
 	await db
 		.prepare('UPDATE coach_notes SET date = ?, text = ?, updated_at = ? WHERE id = ?')
 		.bind(cleanDate(input.date), cleanText(input.text), Date.now(), id)
 		.run();
 }
 
-export async function deleteNote(db: D1Database, coach: User, id: string) {
-	await ownNote(db, coach, id);
+export async function deleteNote(db: D1Database, user: User, id: string) {
+	await ownNote(db, user, id);
 	await db.prepare('DELETE FROM coach_notes WHERE id = ?').bind(id).run();
 }
 
 export async function addStrengthValue(
 	db: D1Database,
-	coach: User,
+	author: User,
 	input: {
 		athleteId: string;
 		exercise: string;
@@ -166,13 +182,14 @@ export async function addStrengthValue(
 		date: string;
 	}
 ) {
-	await requireWriter(db, coach, input.athleteId);
-	if (!isStrengthExercise(input.exercise)) throw new UserError('Unbekannte Übung.');
+	await requireWriter(db, author, input.athleteId);
+	if (!hasStrengthValues(input.exercise)) throw new UserError('Unbekannte Übung.');
 	if (input.kind !== '1rm' && input.kind !== 'workset') throw new UserError('Unbekannter Wert.');
-	// Bei Klimmzügen ist 0 kg (nur Körpergewicht) sinnvoll, sonst mindestens etwas Gewicht
-	const min = input.exercise === 'klimmzuege' ? 0 : 0.5;
-	if (!Number.isFinite(input.weightKg) || input.weightKg < min || input.weightKg > 500)
-		throw new UserError(`Das Gewicht muss zwischen ${min} und 500 kg liegen.`);
+	// 0 kg ist erlaubt (z. B. Klimmzüge oder Dips nur mit Körpergewicht)
+	if (!Number.isFinite(input.weightKg) || input.weightKg < 0 || input.weightKg > 500)
+		throw new UserError('Das Gewicht muss zwischen 0 und 500 kg liegen.');
+	if (input.kind === '1rm' && input.weightKg === 0 && input.exercise !== 'klimmzuege')
+		throw new UserError('Bitte gib das Gewicht für den 1RM ein.');
 	let reps: number | null = null;
 	if (input.kind === 'workset') {
 		if (input.reps === null || !Number.isInteger(input.reps) || input.reps < 1 || input.reps > 100)
@@ -182,13 +199,13 @@ export async function addStrengthValue(
 	const id = crypto.randomUUID();
 	await db
 		.prepare(
-			`INSERT INTO strength_values (id, athlete_id, coach_id, exercise, kind, weight_kg, reps, date, created_at)
+			`INSERT INTO strength_values (id, athlete_id, author_id, exercise, kind, weight_kg, reps, date, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		)
 		.bind(
 			id,
 			input.athleteId,
-			coach.id,
+			author.id,
 			input.exercise,
 			input.kind,
 			Math.round(input.weightKg * 100) / 100,
@@ -200,14 +217,14 @@ export async function addStrengthValue(
 	return id;
 }
 
-export async function deleteStrengthValue(db: D1Database, coach: User, id: string) {
+export async function deleteStrengthValue(db: D1Database, user: User, id: string) {
 	const row = await db
-		.prepare('SELECT athlete_id, coach_id FROM strength_values WHERE id = ?')
+		.prepare('SELECT athlete_id, author_id FROM strength_values WHERE id = ?')
 		.bind(id)
-		.first<{ athlete_id: string; coach_id: string }>();
-	if (!row || row.coach_id !== coach.id)
+		.first<{ athlete_id: string; author_id: string }>();
+	if (!row || row.author_id !== user.id)
 		throw new UserError('Du kannst nur deine eigenen Einträge löschen.', 403);
-	await requireWriter(db, coach, row.athlete_id);
+	await requireWriter(db, user, row.athlete_id);
 	await db.prepare('DELETE FROM strength_values WHERE id = ?').bind(id).run();
 }
 

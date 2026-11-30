@@ -8,7 +8,7 @@
 
 	interface Value {
 		id: string;
-		coach_id: string;
+		author_id: string;
 		kind: '1rm' | 'workset';
 		weight_kg: number;
 		reps: number | null;
@@ -154,7 +154,7 @@
 					<span class="w-20 text-xs text-muted">{labelShortDate(v.date)}</span>
 					<span class="w-24 text-xs text-muted">{v.kind === '1rm' ? '1RM' : 'Arbeitssatz'}</span>
 					<span class="time flex-1 font-semibold">{label(v)}</span>
-					{#if canWrite && v.coach_id === me}
+					{#if canWrite && v.author_id === me}
 						<form
 							method="POST"
 							action="?bereich=kraft&/deleteValue"

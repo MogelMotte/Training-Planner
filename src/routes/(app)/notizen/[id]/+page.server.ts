@@ -7,6 +7,7 @@ import {
 	addNote,
 	addStrengthValue,
 	canReadNotes,
+	canWriteNotes,
 	deleteNote,
 	deleteStrengthValue,
 	listNotes,
@@ -14,7 +15,6 @@ import {
 	updateNote
 } from '#lib/server/repo/coach-notes.ts';
 import { findUserById } from '#lib/server/repo/users.ts';
-import { isCoachOf } from '#lib/server/permissions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
@@ -26,7 +26,7 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 	const [notes, values, canWrite] = await Promise.all([
 		listNotes(database, params.id),
 		listStrengthValues(database, params.id),
-		user.role === 'coach' ? isCoachOf(database, user.id, params.id) : Promise.resolve(false)
+		canWriteNotes(database, user, params.id)
 	]);
 	return {
 		athlete: { id: athlete.id, name: athlete.name, tag: athlete.tag },

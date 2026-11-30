@@ -1,11 +1,17 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { ArrowLeft, Timer } from '@lucide/svelte';
+	import { ArrowLeft, Plus, Timer } from '@lucide/svelte';
 	import NoteTopic from '#lib/components/NoteTopic.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StrengthPanel from '#lib/components/StrengthPanel.svelte';
 	import { CATEGORIES } from '#lib/categories.ts';
-	import { isStrengthExercise, KRAFT_TOPICS, WALL_TOPICS } from '#lib/notes.ts';
+	import {
+		customExerciseKey,
+		CUSTOM_PREFIX,
+		hasStrengthValues,
+		KRAFT_TOPICS,
+		WALL_TOPICS
+	} from '#lib/notes.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -20,13 +26,49 @@
 		data.notes.filter((n) => n.area === area && n.topic === topic);
 	const valuesFor = (exercise: string) => data.values.filter((v) => v.exercise === exercise);
 	const name = $derived(`${data.athlete.name}#${data.athlete.tag}`);
+
+	// Eigene Übungen: alle, zu denen es schon Einträge gibt, plus neu hinzugefügte (noch leere)
+	let added = $state<string[]>([]);
+	let newExercise = $state('');
+	let customError = $state('');
+	const kraftTopics = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- wird in $derived neu erzeugt
+		const custom = new Set<string>(added);
+		for (const n of data.notes)
+			if (n.area === 'kraft' && n.topic.startsWith(CUSTOM_PREFIX)) custom.add(n.topic);
+		for (const v of data.values) if (v.exercise.startsWith(CUSTOM_PREFIX)) custom.add(v.exercise);
+		const fixed = Object.entries(KRAFT_TOPICS).filter(([k]) => k !== 'sonstiges');
+		const customList = [...custom]
+			.sort((a, b) => a.localeCompare(b, 'de'))
+			.map((k) => [k, k.slice(CUSTOM_PREFIX.length)] as [string, string]);
+		return [...fixed, ...customList, ['sonstiges', KRAFT_TOPICS.sonstiges] as [string, string]];
+	});
+
+	function addCustom() {
+		customError = '';
+		const key = customExerciseKey(newExercise);
+		if (!key) {
+			customError = 'Der Name muss 2–40 Zeichen lang sein.';
+			return;
+		}
+		const exists = kraftTopics.some(
+			([, label]) =>
+				label.toLocaleLowerCase('de') === key.slice(CUSTOM_PREFIX.length).toLocaleLowerCase('de')
+		);
+		if (exists) {
+			customError = 'Diese Übung gibt es schon.';
+			return;
+		}
+		added.push(key);
+		newExercise = '';
+	}
 </script>
 
 <svelte:head><title>Notizen · {name} · Speed Planner</title></svelte:head>
 
 <PageHeader
 	title={data.isSelf ? 'Meine Notizen' : data.athlete.name}
-	subtitle={data.isSelf ? 'Feedback deiner Coaches' : `Notizen · ${name}`}
+	subtitle={data.isSelf ? 'Von dir und deinen Coaches' : `Notizen · ${name}`}
 >
 	{#snippet actions()}
 		{#if !data.isSelf}
@@ -62,9 +104,9 @@
 
 	{#if !data.notes.length && !data.values.length}
 		<p class="rounded-xl bg-surface-2 p-3 text-sm text-muted">
-			{data.canWrite
-				? 'Noch keine Notizen. Tippe bei einem Wandpart oder einer Übung auf „+ Notiz“.'
-				: 'Noch keine Notizen von deinen Coaches.'}
+			{data.isSelf
+				? 'Hier sammeln du und deine Coaches Notizen und Kraftwerte. Tippe auf „+ Notiz“, um z. B. festzuhalten, wie es sich angefühlt hat.'
+				: 'Noch keine Notizen. Tippe bei einem Wandpart oder einer Übung auf „+ Notiz“.'}
 		</p>
 	{/if}
 
@@ -78,13 +120,14 @@
 				notes={notesFor('wand', topic)}
 				canWrite={data.canWrite}
 				me={data.me}
+				isAthlete={data.isSelf}
 				{form}
 			/>
 		{/each}
 	{:else}
 		<h2 class="text-sm font-semibold text-muted">Kraft – Notizen und Werte pro Übung</h2>
-		{#each Object.entries(KRAFT_TOPICS) as [topic, label] (topic)}
-			<div class="flex flex-col gap-0">
+		{#each kraftTopics as [topic, label] (topic)}
+			<div class="flex flex-col">
 				<NoteTopic
 					area="kraft"
 					{topic}
@@ -92,9 +135,10 @@
 					notes={notesFor('kraft', topic)}
 					canWrite={data.canWrite}
 					me={data.me}
+					isAthlete={data.isSelf}
 					{form}
 				/>
-				{#if isStrengthExercise(topic)}
+				{#if hasStrengthValues(topic)}
 					<div
 						class="-mt-3 rounded-b-2xl border border-t-0 border-border bg-surface px-4 pt-1 pb-4"
 					>
@@ -109,5 +153,31 @@
 				{/if}
 			</div>
 		{/each}
+
+		{#if data.canWrite}
+			<form
+				class="flex flex-col gap-2 card p-4"
+				onsubmit={(e) => {
+					e.preventDefault();
+					addCustom();
+				}}
+			>
+				<label class="label mb-0" for="newExercise">Weitere Übung</label>
+				<div class="flex gap-2">
+					<input
+						class="input flex-1"
+						id="newExercise"
+						maxlength="40"
+						placeholder="z. B. Bulgarian Split Squats, Dips …"
+						bind:value={newExercise}
+					/>
+					<button class="btn-secondary"><Plus class="size-4" /> Hinzufügen</button>
+				</div>
+				{#if customError}<p class="text-sm text-danger">{customError}</p>{/if}
+				<p class="text-xs text-muted">
+					Danach kannst du für die Übung Notizen, 1RM und Arbeitssätze eintragen.
+				</p>
+			</form>
+		{/if}
 	{/if}
 </div>

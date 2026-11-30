@@ -1,18 +1,48 @@
 {
+	"id": "/",
 	"name": "Speed Planner – Speedkletter-Training",
 	"short_name": "Speed Planner",
-	"description": "Trainingsplanung für Speedkletter-Coaches und Athleten",
+	"description": "Trainingsplanung für Speedkletter-Coaches und Athlet:innen",
 	"lang": "de",
+	"dir": "ltr",
 	"start_url": "/kalender",
 	"scope": "/",
 	"display": "standalone",
 	"orientation": "portrait",
 	"background_color": "#0b0d10",
 	"theme_color": "#0b0d10",
+	"categories": ["sports", "health", "productivity"],
 	"icons": [
 		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
 		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-		{ "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+		{
+			"src": "/icons/maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		},
 		{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+	],
+	"shortcuts": [
+		{
+			"name": "Kalender",
+			"url": "/kalender",
+			"icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+		},
+		{
+			"name": "Neuer Eintrag",
+			"url": "/eintrag/neu",
+			"icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+		},
+		{
+			"name": "Runs & Statistik",
+			"url": "/runs",
+			"icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+		},
+		{
+			"name": "Videos",
+			"url": "/videos",
+			"icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+		}
 	]
 }

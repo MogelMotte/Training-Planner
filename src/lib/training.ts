@@ -29,3 +29,30 @@ export function formatRest(seconds: number | null): string {
 	const s = seconds % 60;
 	return `${m}:${String(s).padStart(2, '0')} min`;
 }
+
+/** Formularwerte für Termin, Klausur, Wettkampf, Trainingslager, Verletzt/Krank. */
+export interface EntryValues {
+	groupId: string | null;
+	title: string;
+	location: string;
+	date: string;
+	endDate: string;
+	startTime: string;
+	endTime: string;
+	note: string;
+	allAthletes: boolean;
+	athleteIds: string[];
+	isPrivate: boolean;
+	absenceKind: string;
+}
+
+/** Formularwerte einer Trainingsphase. */
+export interface PhaseValues {
+	groupId: string | null;
+	type: string;
+	startDate: string;
+	endDate: string;
+	allAthletes: boolean;
+	athleteIds: string[];
+	note: string;
+}

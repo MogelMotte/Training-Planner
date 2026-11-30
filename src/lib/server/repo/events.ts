@@ -1,5 +1,5 @@
 /**
- * Kalendereinträge (Phase 3: Trainingseinheiten) inkl. Kraft-Übungen.
+ * Kalendereinträge: Trainingseinheiten (inkl. Kraft-Übungen) und weitere Eintragstypen.
  * Alle schreibenden Funktionen prüfen die Berechtigung selbst.
  */
 import { isCategory, type Category } from '#lib/categories.ts';
@@ -23,6 +23,8 @@ export interface EventRow {
 	end_time: string | null;
 	plan: string | null;
 	all_athletes: number;
+	visibility: 'group' | 'private';
+	absence_kind: string | null;
 	created_at: number;
 	updated_at: number;
 }
@@ -51,7 +53,7 @@ export interface Exercise {
 }
 
 const EVENT_COLS = `e.id, e.group_id, g.name AS group_name, e.created_by, e.type, e.category, e.title,
-	e.location, e.date, e.end_date, e.start_time, e.end_time, e.plan, e.all_athletes, e.created_at, e.updated_at`;
+	e.location, e.date, e.end_date, e.start_time, e.end_time, e.plan, e.all_athletes, e.visibility, e.absence_kind, e.created_at, e.updated_at`;
 
 // ---------------------------------------------------------------------------
 // Lesen
@@ -76,6 +78,15 @@ export async function listVisibleEvents(
 				 OR (e.group_id IS NULL AND (
 					e.created_by = ?3
 					OR EXISTS (SELECT 1 FROM event_athletes ea WHERE ea.event_id = e.id AND ea.athlete_id = ?3)
+				 ))
+				 -- eigene Einträge von Athlet:innen (Termine, Klausuren, Verletzt/Krank …)
+				 OR (e.group_id IS NULL AND e.type <> 'training' AND (
+					e.created_by IN (SELECT athlete_id FROM coach_athletes WHERE coach_id = ?3)
+					OR (e.visibility = 'group' AND e.created_by IN (
+						SELECT m2.user_id FROM group_members m2
+						JOIN group_members me ON me.group_id = m2.group_id
+						WHERE me.user_id = ?3 AND m2.role = 'athlete'
+					))
 				 ))
 			   )
 			 ORDER BY e.date, e.start_time IS NOT NULL, e.start_time, e.created_at`
@@ -141,20 +152,37 @@ export async function getEventExercises(db: D1Database, eventId: string) {
 // Berechtigungen
 // ---------------------------------------------------------------------------
 
+/**
+ * Sehen:
+ * - Gruppeneinträge: alle Mitglieder der Gruppe
+ * - Einträge ohne Gruppe: wer sie angelegt hat und wer zugewiesen ist
+ * - eigene Einträge von Athlet:innen zusätzlich: verbundene Coaches und – wenn nicht privat –
+ *   alle, die mit der Person in einer Gruppe sind
+ */
 export async function canViewEvent(db: D1Database, user: User, ev: EventRow) {
 	if (ev.group_id) return (await groupRole(db, user.id, ev.group_id)) !== null;
 	if (ev.created_by === user.id) return true;
-	const row = await db
+	const assigned = await db
 		.prepare('SELECT 1 FROM event_athletes WHERE event_id = ? AND athlete_id = ?')
 		.bind(ev.id, user.id)
 		.first();
-	return row !== null;
+	if (assigned) return true;
+	if (ev.type === 'training') return false;
+	if (await isCoachOf(db, user.id, ev.created_by)) return true;
+	if (ev.visibility !== 'group') return false;
+	const shared = await db
+		.prepare(
+			`SELECT 1 FROM group_members m2 JOIN group_members me ON me.group_id = m2.group_id
+			 WHERE me.user_id = ? AND m2.user_id = ? AND m2.role = 'athlete' LIMIT 1`
+		)
+		.bind(user.id, ev.created_by)
+		.first();
+	return shared !== null;
 }
 
-/** Bearbeiten: Coaches der Gruppe bzw. bei Einzeltrainings der Coach, der es angelegt hat. */
+/** Bearbeiten: Gruppeneinträge die Coaches der Gruppe, alle anderen nur wer sie angelegt hat. */
 export async function canEditEvent(db: D1Database, user: User, ev: EventRow) {
-	if (!isCoach(user)) return false;
-	if (ev.group_id) return canManageGroup(db, user, ev.group_id);
+	if (ev.group_id) return isCoach(user) && (await canManageGroup(db, user, ev.group_id));
 	return ev.created_by === user.id;
 }
 
@@ -417,7 +445,7 @@ export async function updateTraining(
 	input: TrainingInput
 ) {
 	const ev = await getEvent(db, id);
-	if (!ev || !(await canEditEvent(db, coach, ev)))
+	if (!ev || ev.type !== 'training' || !isCoach(coach) || !(await canEditEvent(db, coach, ev)))
 		throw new UserError('Du darfst diese Einheit nicht bearbeiten.', 403);
 	// Die Gruppe einer bestehenden Einheit bleibt gleich
 	const v = await validateTraining(
@@ -454,7 +482,7 @@ export async function updateTraining(
 export async function deleteEvent(db: D1Database, user: User, id: string) {
 	const ev = await getEvent(db, id);
 	if (!ev || !(await canEditEvent(db, user, ev)))
-		throw new UserError('Du darfst diese Einheit nicht löschen.', 403);
+		throw new UserError('Du darfst diesen Eintrag nicht löschen.', 403);
 	await db.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
 	return ev;
 }

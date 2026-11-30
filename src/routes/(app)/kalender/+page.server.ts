@@ -2,6 +2,7 @@ import { addDays, isISODate, monthGrid, startOfWeek, todayISO, type ISODate } fr
 import { db } from '#lib/server/env.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { athletesForEvents, athletesOfGroups, listVisibleEvents } from '#lib/server/repo/events.ts';
+import { athletesForPhases, listVisiblePhases } from '#lib/server/repo/phases.ts';
 import { listMyGroups } from '#lib/server/repo/team.ts';
 import type { PageServerLoad } from './$types';
 
@@ -32,17 +33,24 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const athleteFilter = params.get('athlet') || null;
 	const onlyMine = params.get('meine') === '1';
 
-	const [events, groupAthletes] = await Promise.all([
+	const [events, phases, groupAthletes] = await Promise.all([
 		listVisibleEvents(database, user, from, to, groupId),
+		listVisiblePhases(database, user, from, to, groupId),
 		athletesOfGroups(
 			database,
 			groups.map((g) => g.id)
 		)
 	]);
-	const assigned = await athletesForEvents(
-		database,
-		events.map((e) => e.id)
-	);
+	const [assigned, phaseAthletes] = await Promise.all([
+		athletesForEvents(
+			database,
+			events.map((e) => e.id)
+		),
+		athletesForPhases(
+			database,
+			phases.map((p) => p.id)
+		)
+	]);
 
 	const items = events
 		.map((e) => {
@@ -64,7 +72,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				group_name: e.group_name,
 				all,
 				athletes: athletes.map((a) => ({ id: a.id, name: a.name })),
-				created_by: e.created_by
+				created_by: e.created_by,
+				absence_kind: e.absence_kind,
+				visibility: e.visibility
 			};
 		})
 		.filter((e) => {
@@ -76,6 +86,35 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				if (!mine) return false;
 			}
 			if (athleteFilter && !e.athletes.some((a) => a.id === athleteFilter)) return false;
+			return true;
+		});
+
+	const phaseItems = phases
+		.map((p) => {
+			const all = p.all_athletes === 1;
+			const athletes = all
+				? (groupAthletes.get(p.group_id ?? '') ?? [])
+				: (phaseAthletes.get(p.id) ?? []);
+			return {
+				id: p.id,
+				type: p.type,
+				start_date: p.start_date,
+				end_date: p.end_date,
+				group_name: p.group_name,
+				all,
+				athletes: athletes.map((a) => ({ id: a.id, name: a.name })),
+				created_by: p.created_by
+			};
+		})
+		.filter((p) => {
+			if (onlyMine) {
+				const mine =
+					user.role === 'coach'
+						? p.created_by === user.id
+						: p.athletes.some((a) => a.id === user.id);
+				if (!mine) return false;
+			}
+			if (athleteFilter && !p.athletes.some((a) => a.id === athleteFilter)) return false;
 			return true;
 		});
 
@@ -93,11 +132,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		from,
 		to,
 		events: items,
+		phases: phaseItems,
 		groups: groups.map((g) => ({ id: g.id, name: g.name })),
 		filters: { groupId, athleteId: athleteFilter, onlyMine },
 		athleteOptions: [...athleteOptions]
 			.map(([id, label]) => ({ id, label }))
 			.sort((a, b) => a.label.localeCompare(b.label, 'de')),
-		canCreate: user.role === 'coach'
+		canCreate: true,
+		isCoach: user.role === 'coach'
 	};
 };

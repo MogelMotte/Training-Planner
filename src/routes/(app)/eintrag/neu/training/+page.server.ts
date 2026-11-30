@@ -1,0 +1,77 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { isISODate, todayISO } from '#lib/dates.ts';
+import { db } from '#lib/server/env.ts';
+import { userMessage } from '#lib/server/errors.ts';
+import { requireCoach } from '#lib/server/guard.ts';
+import {
+	athletesForEvents,
+	canViewEvent,
+	createTraining,
+	getEvent,
+	getEventExercises
+} from '#lib/server/repo/events.ts';
+import { parseTrainingForm, trainingFormOptions } from '#lib/server/training-form.ts';
+import type { TrainingValues } from '#lib/training.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const coach = requireCoach(locals, url);
+	const database = db();
+	const dateParam = url.searchParams.get('datum') ?? '';
+
+	// Optional: als Kopie einer bestehenden Einheit („Duplizieren“)
+	const sourceId = url.searchParams.get('von');
+	const source = sourceId ? await getEvent(database, sourceId) : null;
+	const copy = source && (await canViewEvent(database, coach, source)) ? source : null;
+	const copyExercises = copy ? await getEventExercises(database, copy.id) : [];
+	const copyAthletes = copy
+		? ((await athletesForEvents(database, [copy.id])).get(copy.id) ?? [])
+		: [];
+
+	const options = await trainingFormOptions(
+		database,
+		coach,
+		copyExercises.map((e) => e.exercise_id)
+	);
+	const groupParam = url.searchParams.get('gruppe');
+	const defaultGroup =
+		options.groups.find((g) => g.id === (copy?.group_id ?? groupParam))?.id ??
+		(copy ? null : (options.groups[0]?.id ?? null));
+
+	const values: TrainingValues = {
+		groupId: defaultGroup,
+		category: copy?.category ?? '',
+		title: copy?.title ?? '',
+		location: copy?.location ?? '',
+		date: isISODate(dateParam) ? dateParam : (copy?.date ?? todayISO()),
+		startTime: copy?.start_time ?? '',
+		endTime: copy?.end_time ?? '',
+		plan: copy?.plan ?? '',
+		allAthletes: copy ? copy.all_athletes === 1 : !!defaultGroup,
+		athleteIds: copyAthletes.map((a) => a.id),
+		exercises: copyExercises.map((e) => ({
+			exerciseId: e.exercise_id,
+			sets: e.sets,
+			reps: e.reps,
+			restSeconds: e.rest_seconds,
+			weightKg: e.weight_kg
+		}))
+	};
+	return { ...options, values, isCopy: !!copy };
+};
+
+export const actions: Actions = {
+	default: async ({ request, locals }) => {
+		const coach = requireCoach(locals);
+		const input = parseTrainingForm(await request.formData());
+		let ids: string[];
+		try {
+			ids = await createTraining(db(), coach, input);
+		} catch (err) {
+			const message = userMessage(err);
+			if (message) return fail(400, { message });
+			throw err;
+		}
+		redirect(303, ids.length > 1 ? `/kalender?datum=${input.date}` : `/einheit/${ids[0]}`);
+	}
+};

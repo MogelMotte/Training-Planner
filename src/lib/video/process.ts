@@ -23,7 +23,15 @@ import {
 	QUALITY_HIGH,
 	QUALITY_MEDIUM
 } from 'mediabunny';
-import { fitsFps, fitsResolution, MAX_FPS, MAX_VIDEO_BYTES, targetSize } from './limits.ts';
+import {
+	fitsFps,
+	fitsResolution,
+	MAX_FPS,
+	MAX_LONG_SIDE,
+	MAX_SHORT_SIDE,
+	MAX_VIDEO_BYTES,
+	targetSize
+} from './limits.ts';
 
 export type Stage = 'analyse' | 'optimize' | 'thumbnail';
 
@@ -55,13 +63,13 @@ export interface Trim {
 	end: number;
 }
 
-export async function analyse(file: Blob): Promise<VideoInfo> {
+export async function analyse(file: Blob, packets: number | undefined = 240): Promise<VideoInfo> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 	try {
 		const track = await input.getPrimaryVideoTrack();
 		if (!track) throw new VideoError('In dieser Datei wurde keine Videospur gefunden.');
 		const audio = await input.getPrimaryAudioTrack();
-		const stats = await track.computePacketStats(240);
+		const stats = await track.computePacketStats(packets);
 		return {
 			isMp4: (await input.getFormat()) === MP4,
 			videoCodec: track.codec,
@@ -106,7 +114,7 @@ async function webCodecsAvailable() {
 async function transcodeWithWebCodecs(
 	file: Blob,
 	info: VideoInfo,
-	quality: typeof QUALITY_HIGH,
+	opts: { quality: typeof QUALITY_HIGH; frameRate: number | null },
 	onProgress: (p: number) => void,
 	signal: AbortSignal,
 	trim: Trim | null
@@ -125,15 +133,19 @@ async function transcodeWithWebCodecs(
 			tracks: 'primary',
 			video: {
 				codec: 'avc',
-				quality,
+				quality: opts.quality,
+				// Drehung direkt ins Bild rechnen: Hochkant-Videos sind danach wirklich hochkant
+				allowTransformationMetadata: false,
 				...(size.scaled ? { width: size.width, height: size.height, fit: 'contain' as const } : {}),
-				...(fitsFps(info.fps) ? {} : { frameRate: MAX_FPS })
+				...(opts.frameRate ? { frameRate: opts.frameRate } : {})
 			},
 			audio: { codec: 'aac' },
 			...(trim ? { trim } : {}),
 			showWarnings: false
 		});
 		if (!conversion.isValid) throw new VideoError('Dieses Video kann der Browser nicht umwandeln.');
+		if (conversion.discardedTracks.some((t) => t.track.isVideoTrack()))
+			throw new VideoError('Die Videospur kann der Browser nicht umwandeln.');
 		conversion.onProgress = (p) => onProgress(p);
 		const abort = () => void conversion.cancel();
 		signal.addEventListener('abort', abort);
@@ -153,8 +165,7 @@ async function transcodeWithWebCodecs(
 /** Fallback ohne WebCodecs: ffmpeg.wasm (einmalig ca. 30 MB, wird nur bei Bedarf geladen). */
 async function transcodeWithFfmpeg(
 	file: Blob,
-	info: VideoInfo,
-	crf: number,
+	opts: { crf: number; frameRate: number | null },
 	onProgress: (p: number) => void,
 	signal: AbortSignal,
 	trim: Trim | null
@@ -164,33 +175,53 @@ async function transcodeWithFfmpeg(
 		import('@ffmpeg/util')
 	]);
 	const ffmpeg = new FFmpeg();
-	const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
-	await ffmpeg.load({
-		coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
-		wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm')
-	});
+	// Zwei Quellen, falls ein CDN gerade nicht erreichbar ist
+	const bases = [
+		'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm',
+		'https://unpkg.com/@ffmpeg/core@0.12.10/dist/esm'
+	];
+	let loaded = false;
+	for (const base of bases) {
+		try {
+			await ffmpeg.load({
+				coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
+				wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm')
+			});
+			loaded = true;
+			break;
+		} catch {
+			// nächste Quelle probieren
+		}
+	}
+	if (!loaded)
+		throw new VideoError('Der Video-Umwandler konnte nicht geladen werden. Bist du online?');
 	const abort = () => ffmpeg.terminate();
 	signal.addEventListener('abort', abort);
 	ffmpeg.on('progress', ({ progress }) => onProgress(Math.min(1, Math.max(0, progress))));
 	try {
 		await ffmpeg.writeFile('in', await fetchFile(file));
-		const size = targetSize(info.width, info.height);
+		// Verkleinern bis längere Seite ≤ 1920 und kürzere ≤ 1080 (nie vergrößern), gerade Pixelzahlen.
+		// Funktioniert für Hoch- und Querformat; die Drehung wird von ffmpeg automatisch angewendet.
+		const f = `min(1,min(${MAX_LONG_SIDE}/max(iw,ih),${MAX_SHORT_SIDE}/min(iw,ih)))`;
 		const filters = [
-			...(size.scaled ? [`scale=${size.width}:${size.height}`] : []),
-			...(fitsFps(info.fps) ? [] : [`fps=${MAX_FPS}`])
+			`scale='trunc(iw*${f}/2)*2':'trunc(ih*${f}/2)*2'`,
+			...(opts.frameRate ? [`fps=${opts.frameRate}`] : [])
 		];
 		await ffmpeg.exec([
 			...(trim ? ['-ss', trim.start.toFixed(3)] : []),
 			'-i',
 			'in',
 			...(trim ? ['-t', (trim.end - trim.start).toFixed(3)] : []),
-			...(filters.length ? ['-vf', filters.join(',')] : []),
+			'-vf',
+			filters.join(','),
+			'-fpsmax',
+			String(MAX_FPS),
 			'-c:v',
 			'libx264',
 			'-preset',
 			'veryfast',
 			'-crf',
-			String(crf),
+			String(opts.crf),
 			'-pix_fmt',
 			'yuv420p',
 			'-c:a',
@@ -202,7 +233,8 @@ async function transcodeWithFfmpeg(
 			'out.mp4'
 		]);
 		const data = await ffmpeg.readFile('out.mp4');
-		if (typeof data === 'string') throw new VideoError('Die Umwandlung ist fehlgeschlagen.');
+		if (typeof data === 'string' || data.length === 0)
+			throw new VideoError('Die Umwandlung ist fehlgeschlagen.');
 		return new Blob([data.slice().buffer], { type: 'video/mp4' });
 	} finally {
 		signal.removeEventListener('abort', abort);
@@ -271,8 +303,17 @@ function thumbnailWithVideoElement(video: Blob): Promise<Blob | null> {
 	});
 }
 
+/** Bildrate eines fertigen Videos ok? Unbekannt (NaN) zählt als ok – der Server prüft nochmal. */
+const fpsOk = (fps: number) => !Number.isFinite(fps) || fitsFps(fps);
+
 /**
  * Bereitet ein Video für den Upload vor. `onProgress(stage, 0..1)` meldet den Fortschritt.
+ *
+ * Damit (fast) jedes Handyvideo klappt, gibt es mehrere Versuche, bis eines passt:
+ * 1. WebCodecs in hoher Qualität (Bildrate nur begrenzt, wenn nötig)
+ * 2. WebCodecs mit fester Bildrate und etwas geringerer Qualität (hilft bei variabler Bildrate,
+ *    Zeitlupen und sehr langen Videos)
+ * 3. ffmpeg.wasm – liest auch Formate, die der Browser selbst nicht dekodieren kann
  */
 export async function prepareVideo(
 	file: File,
@@ -281,51 +322,105 @@ export async function prepareVideo(
 	trim: Trim | null = null
 ): Promise<PreparedVideo> {
 	onProgress('analyse', 0);
-	const info = await analyse(file);
-	let blob: Blob = file;
-	let transcoded = false;
+	let info: VideoInfo | null = null;
+	try {
+		info = await analyse(file);
+	} catch {
+		// Mediabunny kann die Datei nicht lesen – vielleicht kann ffmpeg es trotzdem
+	}
 
 	// Zuschneiden nur, wenn wirklich etwas weggeschnitten wird
 	const cut =
-		trim && (trim.start > 0.05 || trim.end < info.durationSec - 0.05)
-			? { start: Math.max(0, trim.start), end: Math.min(info.durationSec, trim.end) }
+		trim && (!info || trim.start > 0.05 || trim.end < info.durationSec - 0.05)
+			? {
+					start: Math.max(0, trim.start),
+					end: info ? Math.min(info.durationSec, trim.end) : trim.end
+				}
 			: null;
 
-	if (cut || needsTranscode(info, file.size)) {
+	let blob: Blob = file;
+	let out = info;
+	let transcoded = false;
+
+	if (!info || cut || needsTranscode(info, file.size)) {
 		transcoded = true;
-		onProgress('optimize', 0);
 		const report = (p: number) => onProgress('optimize', p);
-		const useWebCodecs = await webCodecsAvailable();
-		blob = useWebCodecs
-			? await transcodeWithWebCodecs(file, info, QUALITY_HIGH, report, signal, cut)
-			: await transcodeWithFfmpeg(file, info, 23, report, signal, cut);
-		// Noch zu groß (sehr langes Video)? Zweiter Versuch mit geringerer Qualität.
-		if (blob.size > MAX_VIDEO_BYTES) {
-			onProgress('optimize', 0);
-			blob = useWebCodecs
-				? await transcodeWithWebCodecs(file, info, QUALITY_MEDIUM, report, signal, cut)
-				: await transcodeWithFfmpeg(file, info, 28, report, signal, cut);
+		const highFps = !info || !fitsFps(info.fps) || !Number.isFinite(info.fps);
+		const attempts: (() => Promise<Blob>)[] = [];
+		if (info && (await webCodecsAvailable())) {
+			const i = info;
+			attempts.push(
+				() =>
+					transcodeWithWebCodecs(
+						file,
+						i,
+						{ quality: QUALITY_HIGH, frameRate: highFps ? MAX_FPS : null },
+						report,
+						signal,
+						cut
+					),
+				() =>
+					transcodeWithWebCodecs(
+						file,
+						i,
+						{ quality: QUALITY_MEDIUM, frameRate: highFps ? MAX_FPS : 30 },
+						report,
+						signal,
+						cut
+					)
+			);
 		}
-	}
-	if (signal.aborted) throw new VideoError('Abgebrochen.');
-	if (blob.size > MAX_VIDEO_BYTES)
-		throw new VideoError(
-			'Das Video ist auch nach dem Optimieren größer als 200 MB. Bitte schneide es kürzer zu.'
+		attempts.push(
+			() => transcodeWithFfmpeg(file, { crf: 23, frameRate: null }, report, signal, cut),
+			() => transcodeWithFfmpeg(file, { crf: 28, frameRate: 30 }, report, signal, cut)
 		);
 
-	// Endgültige Werte aus dem fertigen Video lesen
-	const out = transcoded ? await analyse(blob) : info;
-	if (!fitsResolution(out.width, out.height) || !fitsFps(out.fps))
-		throw new VideoError('Das Video konnte nicht auf Full HD / 60 FPS gebracht werden.');
+		let problem = '';
+		let done = false;
+		for (const attempt of attempts) {
+			if (signal.aborted) throw new VideoError('Abgebrochen.');
+			onProgress('optimize', 0);
+			try {
+				const result = await attempt();
+				const check = await analyse(result, undefined);
+				if (result.size > MAX_VIDEO_BYTES) {
+					problem =
+						'Das Video ist auch nach dem Optimieren größer als 200 MB. Bitte schneide es kürzer zu.';
+					continue;
+				}
+				if (!fitsResolution(check.width, check.height) || !fpsOk(check.fps)) {
+					problem = 'Das Video konnte nicht auf Full HD / 60 FPS gebracht werden.';
+					continue;
+				}
+				blob = result;
+				out = check;
+				done = true;
+				break;
+			} catch (err) {
+				if (signal.aborted) throw new VideoError('Abgebrochen.');
+				console.warn('Videoumwandlung: Versuch fehlgeschlagen', err);
+				problem ||= err instanceof Error ? err.message : '';
+			}
+		}
+		if (!done || !out)
+			throw new VideoError(
+				problem && problem !== 'Abgebrochen.'
+					? `${problem} Versuch es mit einem anderen Video oder schneide es kürzer zu.`
+					: 'Dieses Video konnte nicht umgewandelt werden.'
+			);
+	}
+	if (signal.aborted) throw new VideoError('Abgebrochen.');
+	if (!out) throw new VideoError('Diese Datei kann nicht gelesen werden. Ist es ein Video?');
 
 	onProgress('thumbnail', 0);
 	const thumbnail = await makeThumbnail(blob);
+	const fps = Number.isFinite(out.fps) ? Math.min(out.fps, MAX_FPS) : 30;
 	return {
 		blob,
 		thumbnail,
 		width: out.width,
 		height: out.height,
-		fps: Math.round(out.fps * 100) / 100,
+		fps: Math.round(fps * 100) / 100,
 		durationMs: Math.round(out.durationSec * 1000),
 		transcoded
 	};

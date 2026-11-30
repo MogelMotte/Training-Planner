@@ -93,6 +93,13 @@
 	function setFilter(key: string, value: string | null) {
 		void goto(href({ [key]: value }), { reset: false });
 	}
+
+	/** „Neuer Eintrag“ übernimmt die im Kalender gewählte Gruppe/Athlet:in. */
+	function newHref(date: string) {
+		const gruppe = data.filters.groupId ?? 'alle';
+		const athlet = data.filters.athleteId ?? 'alle';
+		return `/eintrag/neu?datum=${date}&gruppe=${gruppe}&athlet=${athlet}`;
+	}
 </script>
 
 <svelte:head><title>Kalender · Speed Planner</title></svelte:head>
@@ -323,7 +330,7 @@
 				text="An diesem Tag gibt es (noch) keine Einträge."
 			>
 				{#if data.canCreate}
-					<a href="/eintrag/neu?datum={data.date}" class="btn-primary">Eintrag anlegen</a>
+					<a href={newHref(data.date)} class="btn-primary">Eintrag anlegen</a>
 				{/if}
 			</EmptyState>
 		{/if}
@@ -350,8 +357,5 @@
 </div>
 
 {#if data.canCreate}
-	<Fab
-		href="/eintrag/neu?datum={data.view === 'monat' ? data.today : data.date}"
-		label="Neuer Eintrag"
-	/>
+	<Fab href={newHref(data.view === 'monat' ? data.today : data.date)} label="Neuer Eintrag" />
 {/if}

@@ -1,7 +1,9 @@
 /**
  * Gemeinsame Logik für „Training anlegen“ und „Training bearbeiten“.
  */
+import type { Cookies } from '@sveltejs/kit';
 import { field } from './form.ts';
+import { pick, readPrefs } from './prefs.ts';
 import {
 	athletesOfGroups,
 	lastExerciseValues,
@@ -86,4 +88,29 @@ export async function trainingFormOptions(
 		lastExerciseValues(db, coach.id)
 	]);
 	return { ...audience, exercises, defaults };
+}
+
+type Audience = Awaited<ReturnType<typeof audienceOptions>>;
+
+/**
+ * Vorauswahl „Für wen?“ beim Anlegen: entspricht der Auswahl im Kalender
+ * (URL-Parameter `gruppe`/`athlet`, sonst die zuletzt im Kalender gewählten Filter).
+ */
+export function calendarAudience(audience: Audience, url: URL, cookies: Cookies) {
+	const saved = readPrefs(cookies, 'kalender');
+	const g = pick(url.searchParams, 'gruppe', saved);
+	const a = pick(url.searchParams, 'athlet', saved);
+	const athleteId = a && a !== 'alle' ? a : null;
+	const group =
+		audience.groups.find((x) => x.id === g) ??
+		(athleteId ? audience.groups.find((x) => x.athletes.some((p) => p.id === athleteId)) : null) ??
+		audience.groups[0] ??
+		null;
+	const pool = group ? group.athletes : audience.connected;
+	const single = athleteId && pool.some((p) => p.id === athleteId) ? athleteId : null;
+	return {
+		groupId: group?.id ?? null,
+		allAthletes: !!group && !single,
+		athleteIds: single ? [single] : []
+	};
 }

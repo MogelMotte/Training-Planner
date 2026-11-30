@@ -8,30 +8,76 @@ Alles passiert im Cloudflare-Dashboard: <https://dash.cloudflare.com> (mit deine
 
 ---
 
-## Schritt 1 – R2 (Video-Speicher) aktivieren und Bucket anlegen
+## Schritt 1 – R2 (Video-Speicher) aktivieren
 
-1. Links im Menü auf **Storage & Databases → R2 Object Storage** (oder kurz **R2**) klicken.
-2. Falls R2 noch nicht aktiv ist: auf **R2 abonnieren / Purchase R2 Plan** klicken.
-   - Cloudflare verlangt dafür eine Zahlungsmethode (Kreditkarte oder PayPal).
-   - **Bis 10 GB Speicher ist R2 kostenlos**, Downloads (Videos ansehen) kosten bei R2 nie etwas.
-3. Auf **Create bucket / Bucket erstellen** klicken.
-   - **Name:** `training-planner-videos` (genau so schreiben)
-   - **Location:** _Automatic_ lassen oder _Western Europe (WEUR)_ wählen
-   - Alles andere unverändert lassen. Der Bucket bleibt **privat** (kein „Public Access“ einschalten!).
-4. **Create bucket** klicken. Fertig.
+R2 ist der Speicher für die Videos. Er muss in deinem Konto einmalig „eingeschaltet“ werden.
 
-## Schritt 2 – D1 (Datenbank) anlegen
+1. Öffne diesen Link (du landest direkt auf der R2-Seite deines Kontos):
+   <https://dash.cloudflare.com/?to=/:account/r2/overview>
+   - Alternativ: links im Menü **Storage & Databases** aufklappen → **R2 Object Storage**.
+2. Wenn R2 noch nicht aktiv ist, siehst du eine Info-Seite mit einem Knopf wie
+   **„Purchase R2 Plan“**, **„Add R2 subscription to my account“** oder **„R2 abonnieren“**. Klick darauf.
+3. Cloudflare fragt nach einer **Zahlungsmethode** (Kreditkarte oder PayPal). Trag sie ein und bestätige.
+   - Keine Sorge wegen Kosten: **Bis 10 GB Speicher pro Monat ist R2 gratis.** Videos ansehen
+     (Downloads) kostet bei R2 grundsätzlich nichts. Erst ab 10 GB kostet jedes weitere GB ca.
+     1,5 Cent pro Monat.
+   - Tipp: Unter **Manage Account → Billing → Notifications** kannst du dir eine E-Mail schicken
+     lassen, falls jemals Kosten anfallen.
+4. Nach der Bestätigung landest du auf der **R2-Übersicht** („Overview“). R2 ist jetzt aktiv.
 
-1. Links im Menü auf **Storage & Databases → D1 SQL Database** klicken.
-2. **Create Database / Datenbank erstellen** klicken.
-   - **Name:** `training-planner-db` (genau so schreiben)
-   - **Location:** _Western Europe (WEUR)_
-3. **Create** klicken.
-4. Auf der Seite der neuen Datenbank steht eine **Database ID** – eine lange Zeichenkette wie
-   `a1b2c3d4-e5f6-7890-abcd-ef1234567890`. **Kopier sie und schick sie mir (Claude).**
-   Die ID ist kein Geheimnis, sie darf ins Repo. Ich trage sie in `wrangler.jsonc` ein.
+## Schritt 2 – R2-Bucket anlegen
 
-## Schritt 3 – GitHub mit Cloudflare verbinden (automatisches Deployment)
+Ein „Bucket“ ist ein Ordner im Speicher. Die App braucht genau einen.
+
+1. Auf der R2-Übersicht oben rechts auf **„Create bucket“** klicken.
+2. Formular ausfüllen:
+   | Feld                                      | Was du eingibst / auswählst                                          |
+   | ----------------------------------------- | -------------------------------------------------------------------- |
+   | **Bucket name**                           | `training-planner-videos` – exakt so, alles klein, mit Bindestrichen |
+   | **Location**                              | **Automatic** lassen (oder „Western Europe (WEUR)“ – beides ist ok)  |
+   | **Specify jurisdiction** (falls sichtbar) | **nicht** anhaken                                                    |
+   | **Default Storage Class**                 | **Standard** (nicht „Infrequent Access“)                             |
+3. Unten auf **„Create bucket“** klicken.
+4. Du siehst jetzt die (leere) Seite des Buckets. **Nichts weiter einstellen** – insbesondere
+   **kein „Public Access“ / „Public Development URL“ / „Custom Domain“ einschalten.** Die Videos
+   sollen privat bleiben; die App holt sie selbst, nachdem sie die Berechtigung geprüft hat.
+
+✅ Kontrolle: Auf <https://dash.cloudflare.com/?to=/:account/r2/overview> steht der Bucket
+`training-planner-videos` in der Liste.
+
+## Schritt 3 – D1-Datenbank anlegen
+
+1. Öffne diesen Link: <https://dash.cloudflare.com/?to=/:account/workers/d1>
+   - Alternativ: links im Menü **Storage & Databases** → **D1 SQL Database**.
+2. Oben rechts auf **„Create Database“** klicken.
+3. Formular ausfüllen:
+   | Feld              | Was du eingibst / auswählst                            |
+   | ----------------- | ------------------------------------------------------ |
+   | **Name**          | `training-planner-db` – exakt so                       |
+   | **Data location** | **„Location hint“** wählen → **Western Europe (WEUR)** |
+   |                   | (nicht „Specify jurisdiction“ wählen)                  |
+4. Auf **„Create“** klicken.
+5. Du landest auf der Seite der neuen Datenbank. Dort steht (oben oder rechts im Bereich
+   „Database ID“ bzw. unter **Settings**) eine **Database ID**. Sie sieht ungefähr so aus:
+   `a1b2c3d4-e5f6-7890-abcd-ef1234567890` (32 Zeichen mit 4 Bindestrichen).
+   Daneben gibt es meist ein kleines **Kopier-Symbol**.
+6. **Kopier die Database ID und schick sie mir (Claude) in den Chat.**
+   Die ID ist kein Geheimnis – damit allein kann niemand auf die Datenbank zugreifen.
+   Ich trage sie in `wrangler.jsonc` ein.
+7. Tabellen musst du **keine** anlegen – das macht die App beim ersten Start selbst.
+
+✅ Kontrolle: Auf <https://dash.cloudflare.com/?to=/:account/workers/d1> steht die Datenbank
+`training-planner-db` in der Liste.
+
+## Zwischenschritt – Auf GitHub `main` als Standard-Branch einstellen
+
+Der Branch `main` existiert jetzt. Damit GitHub und Cloudflare ihn als Hauptbranch erkennen:
+
+1. Öffne <https://github.com/MogelMotte/Training-Planner/settings>
+2. Im Abschnitt **„Default branch“** auf das Symbol mit den **zwei Pfeilen** (⇄, „Switch to another branch“) klicken.
+3. **`main`** auswählen → **„Update“** → Warnung mit **„I understand, update the default branch.“** bestätigen.
+
+## Schritt 4 – GitHub mit Cloudflare verbinden (automatisches Deployment)
 
 > Mach diesen Schritt erst, **nachdem** ich die Database ID eingetragen habe und es den Branch
 > `main` auf GitHub gibt – sonst schlägt der erste Build fehl (das wäre aber harmlos).

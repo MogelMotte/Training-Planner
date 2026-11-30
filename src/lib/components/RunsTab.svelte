@@ -1,0 +1,453 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { tick } from 'svelte';
+	import { ChevronDown, Trophy } from '@lucide/svelte';
+	import FormError from './FormError.svelte';
+	import {
+		formatMs,
+		RUN_STATUS,
+		STATUS_KEYS,
+		WALL_PART_KEYS,
+		WALL_PARTS,
+		type RunStatus
+	} from '#lib/runs.ts';
+
+	interface Run {
+		id: string;
+		athlete_id: string;
+		athlete_name: string;
+		athlete_tag: string;
+		number: number;
+		status: RunStatus;
+		time_ms: number | null;
+		reaction_ms: number | null;
+		fall_part: string | null;
+		lane: string | null;
+		note: string | null;
+		is_pb: number;
+	}
+
+	let {
+		runs,
+		writable,
+		form
+	}: {
+		runs: Run[];
+		writable: { id: string; name: string; tag: string }[];
+		form: { action?: string; message?: string; runId?: string } | null | undefined;
+	} = $props();
+
+	// --- Schnelleingabe ---------------------------------------------------------
+	// svelte-ignore state_referenced_locally
+	let athleteId = $state(writable[0]?.id ?? '');
+	let status = $state<RunStatus>('valid');
+	let time = $state('');
+	let reaction = $state('');
+	let fallPart = $state('');
+	let lane = $state('');
+	let note = $state('');
+	let showMore = $state(false);
+	let saving = $state(false);
+	let timeInput = $state<HTMLInputElement | null>(null);
+	let reactionInput = $state<HTMLInputElement | null>(null);
+
+	const nextNumber = $derived(runs.filter((r) => r.athlete_id === athleteId).length + 1);
+	const canWrite = $derived(new Set(writable.map((w) => w.id)));
+
+	const statusStyle: Record<RunStatus, string> = {
+		valid: 'bg-success text-white',
+		fall: 'bg-amber-500 text-black',
+		false_start: 'bg-danger text-white'
+	};
+
+	// --- Liste nach Athlet:in -------------------------------------------------------
+	const byAthlete = $derived.by(() => {
+		const groups: { id: string; label: string; runs: Run[]; best: number | null }[] = [];
+		for (const r of runs) {
+			let g = groups.find((x) => x.id === r.athlete_id);
+			if (!g) {
+				g = { id: r.athlete_id, label: `${r.athlete_name}#${r.athlete_tag}`, runs: [], best: null };
+				groups.push(g);
+			}
+			g.runs.push(r);
+			if (r.status === 'valid' && r.time_ms !== null && (g.best === null || r.time_ms < g.best))
+				g.best = r.time_ms;
+		}
+		return groups;
+	});
+
+	// --- Bearbeiten -----------------------------------------------------------------
+	let editing = $state<string | null>(null);
+	let edit = $state({
+		status: 'valid',
+		time: '',
+		reaction: '',
+		fallPart: '',
+		lane: '',
+		note: ''
+	});
+
+	function startEdit(r: Run) {
+		if (!canWrite.has(r.athlete_id)) return;
+		if (editing === r.id) {
+			editing = null;
+			return;
+		}
+		editing = r.id;
+		edit = {
+			status: r.status,
+			time: r.time_ms !== null ? formatMs(r.time_ms) : '',
+			reaction: r.reaction_ms !== null ? formatMs(r.reaction_ms) : '',
+			fallPart: r.fall_part ?? '',
+			lane: r.lane ?? '',
+			note: r.note ?? ''
+		};
+	}
+</script>
+
+{#if writable.length}
+	<form
+		method="POST"
+		action="?reiter=runs&/addRun"
+		class="flex flex-col gap-4 card p-4"
+		use:enhance={() => {
+			saving = true;
+			return async ({ result, update }) => {
+				await update({ reset: false });
+				saving = false;
+				if (result.type === 'success') {
+					time = '';
+					reaction = '';
+					note = '';
+					fallPart = '';
+					status = 'valid';
+					await tick();
+					timeInput?.focus();
+				}
+			};
+		}}
+	>
+		<div class="flex items-center justify-between">
+			<h2 class="text-lg font-extrabold">Run <span class="time">{nextNumber}</span></h2>
+			{#if writable.length === 1}
+				<span class="text-sm text-muted">{writable[0].name}#{writable[0].tag}</span>
+			{/if}
+		</div>
+
+		{#if writable.length > 1}
+			<div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+				{#each writable as a (a.id)}
+					<button
+						type="button"
+						class="min-h-10 shrink-0 rounded-full border px-4 text-sm font-semibold transition {athleteId ===
+						a.id
+							? 'border-accent bg-accent/15 text-accent'
+							: 'border-border text-muted'}"
+						onclick={() => (athleteId = a.id)}
+					>
+						{a.name}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		<input type="hidden" name="athleteId" value={athleteId} />
+		<input type="hidden" name="status" value={status} />
+
+		<!-- Status: ein Tipp -->
+		<div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Status">
+			{#each STATUS_KEYS as key (key)}
+				<button
+					type="button"
+					role="radio"
+					aria-checked={status === key}
+					class="min-h-12 rounded-xl text-base font-bold transition {status === key
+						? statusStyle[key]
+						: 'bg-surface-2 text-muted'}"
+					onclick={() => (status = key)}
+				>
+					{RUN_STATUS[key].label}
+				</button>
+			{/each}
+		</div>
+
+		<div class="grid grid-cols-2 gap-3">
+			{#if status !== 'fall'}
+				<label class="flex flex-col gap-1">
+					<span class="label mb-0">Laufzeit (s)</span>
+					<input
+						bind:this={timeInput}
+						class="time h-16 input text-center text-3xl font-bold"
+						name="time"
+						inputmode="decimal"
+						autocomplete="off"
+						placeholder="5.130"
+						bind:value={time}
+						enterkeyhint="next"
+						onkeydown={(e) => {
+							if (e.key === 'Enter') {
+								e.preventDefault();
+								reactionInput?.focus();
+							}
+						}}
+					/>
+				</label>
+			{/if}
+			<label class="flex flex-col gap-1 {status === 'fall' ? 'col-span-2' : ''}">
+				<span class="label mb-0">Reaktion (s)</span>
+				<input
+					bind:this={reactionInput}
+					class="time h-16 input text-center text-3xl font-bold"
+					name="reaction"
+					inputmode="decimal"
+					autocomplete="off"
+					placeholder="0.152"
+					bind:value={reaction}
+					enterkeyhint="done"
+				/>
+			</label>
+		</div>
+		<p class="-mt-2 text-xs text-muted">Tipp: „5130“ wird zu 5.130, „152“ zu 0.152.</p>
+
+		{#if status === 'fall'}
+			<fieldset>
+				<legend class="label">Wo? (optional)</legend>
+				<div class="flex flex-wrap gap-2">
+					{#each WALL_PART_KEYS as p (p)}
+						<button
+							type="button"
+							class="min-h-10 rounded-full border px-3 text-sm font-semibold transition {fallPart ===
+							p
+								? 'border-amber-500 bg-amber-500/15 text-amber-500'
+								: 'border-border text-muted'}"
+							onclick={() => (fallPart = fallPart === p ? '' : p)}
+						>
+							{WALL_PARTS[p]}
+						</button>
+					{/each}
+				</div>
+			</fieldset>
+		{/if}
+		<input type="hidden" name="fallPart" value={fallPart} />
+
+		<button
+			type="button"
+			class="flex items-center gap-1 self-start text-sm text-muted"
+			onclick={() => (showMore = !showMore)}
+		>
+			<ChevronDown class="size-4 transition {showMore ? 'rotate-180' : ''}" /> Bahn & Notiz
+		</button>
+		{#if showMore}
+			<div class="flex flex-col gap-3">
+				<div class="grid grid-cols-2 gap-2">
+					{#each ['links', 'rechts'] as l (l)}
+						<button
+							type="button"
+							class="min-h-10 rounded-xl border text-sm font-semibold capitalize {lane === l
+								? 'border-accent bg-accent/15 text-accent'
+								: 'border-border text-muted'}"
+							onclick={() => (lane = lane === l ? '' : l)}
+						>
+							Bahn {l}
+						</button>
+					{/each}
+				</div>
+				<input
+					class="input"
+					name="note"
+					maxlength="200"
+					placeholder="Kurze Notiz"
+					bind:value={note}
+				/>
+			</div>
+		{/if}
+		<input type="hidden" name="lane" value={lane} />
+		{#if !showMore}<input type="hidden" name="note" value={note} />{/if}
+
+		{#if form?.action === 'addRun'}<FormError message={form.message} />{/if}
+		<button class="btn-primary min-h-14 text-lg" disabled={saving || !athleteId}>
+			{saving ? 'Speichert …' : 'Speichern & nächster Run'}
+		</button>
+	</form>
+{/if}
+
+<!-- Alle Runs der Einheit -->
+{#if byAthlete.length}
+	<div class="flex flex-col gap-3">
+		{#each byAthlete as g (g.id)}
+			<section class="overflow-hidden card">
+				<header class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+					<p class="truncate font-bold">{g.label}</p>
+					<p class="shrink-0 text-right text-sm text-muted">
+						Tagesbestzeit <span class="time ml-1 text-base font-bold text-text">
+							{formatMs(g.best)}
+						</span>
+					</p>
+				</header>
+				<ul>
+					{#each g.runs as r (r.id)}
+						<li class="border-b border-border last:border-0">
+							<button
+								type="button"
+								class="flex w-full items-center gap-3 px-4 py-2.5 text-left {canWrite.has(
+									r.athlete_id
+								)
+									? 'hover:bg-surface-2'
+									: 'cursor-default'} {r.is_pb ? 'bg-accent/10' : ''}"
+								onclick={() => startEdit(r)}
+							>
+								<span class="time w-8 text-sm text-muted">#{r.number}</span>
+								<span
+									class="time w-16 text-lg font-bold {r.time_ms !== null && r.time_ms === g.best
+										? 'text-accent'
+										: ''}"
+								>
+									{r.status === 'fall' ? '–' : formatMs(r.time_ms)}
+								</span>
+								<span class="time w-14 text-sm text-muted">
+									{r.reaction_ms !== null ? formatMs(r.reaction_ms) : ''}
+								</span>
+								<span class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1">
+									{#if r.is_pb}
+										<span
+											class="flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-contrast"
+										>
+											<Trophy class="size-3" /> PB
+										</span>
+									{/if}
+									{#if r.status !== 'valid'}
+										<span
+											class="rounded-full px-2 py-0.5 text-xs font-bold {r.status === 'fall'
+												? 'bg-amber-500/20 text-amber-500'
+												: 'bg-danger/20 text-danger'}"
+										>
+											{RUN_STATUS[r.status].label}{r.fall_part
+												? ` · ${WALL_PARTS[r.fall_part as keyof typeof WALL_PARTS]}`
+												: ''}
+										</span>
+									{/if}
+									{#if r.lane}<span class="text-xs text-muted">
+											{r.lane === 'links' ? 'L' : 'R'}
+										</span>{/if}
+								</span>
+							</button>
+							{#if r.note && editing !== r.id}<p class="-mt-1 px-4 pb-2 pl-15 text-xs text-muted">
+									{r.note}
+								</p>{/if}
+							{#if editing === r.id}
+								<div class="flex flex-col gap-3 bg-surface-2 px-4 py-3">
+									<form
+										method="POST"
+										action="?reiter=runs&/updateRun"
+										class="flex flex-col gap-3"
+										use:enhance={() =>
+											async ({ result, update }) => {
+												await update({ reset: false });
+												if (result.type === 'success') editing = null;
+											}}
+									>
+										<input type="hidden" name="runId" value={r.id} />
+										<input type="hidden" name="status" value={edit.status} />
+										<input type="hidden" name="fallPart" value={edit.fallPart} />
+										<input type="hidden" name="lane" value={edit.lane} />
+										<div class="grid grid-cols-3 gap-2">
+											{#each STATUS_KEYS as key (key)}
+												<button
+													type="button"
+													class="min-h-10 rounded-xl text-sm font-bold {edit.status === key
+														? statusStyle[key]
+														: 'bg-surface text-muted'}"
+													onclick={() => (edit.status = key)}
+												>
+													{RUN_STATUS[key].label}
+												</button>
+											{/each}
+										</div>
+										<div class="grid grid-cols-2 gap-2">
+											<input
+												class="time input bg-surface text-center text-lg"
+												name="time"
+												inputmode="decimal"
+												placeholder="Laufzeit"
+												aria-label="Laufzeit"
+												disabled={edit.status === 'fall'}
+												bind:value={edit.time}
+											/>
+											<input
+												class="time input bg-surface text-center text-lg"
+												name="reaction"
+												inputmode="decimal"
+												placeholder="Reaktion"
+												aria-label="Reaktionszeit"
+												bind:value={edit.reaction}
+											/>
+										</div>
+										{#if edit.status === 'fall'}
+											<div class="flex flex-wrap gap-1.5">
+												{#each WALL_PART_KEYS as p (p)}
+													<button
+														type="button"
+														class="min-h-9 rounded-full border px-3 text-xs font-semibold {edit.fallPart ===
+														p
+															? 'border-amber-500 text-amber-500'
+															: 'border-border text-muted'}"
+														onclick={() => (edit.fallPart = edit.fallPart === p ? '' : p)}
+													>
+														{WALL_PARTS[p]}
+													</button>
+												{/each}
+											</div>
+										{/if}
+										<div class="grid grid-cols-2 gap-2">
+											{#each ['links', 'rechts'] as l (l)}
+												<button
+													type="button"
+													class="min-h-9 rounded-xl border text-xs font-semibold {edit.lane === l
+														? 'border-accent text-accent'
+														: 'border-border text-muted'}"
+													onclick={() => (edit.lane = edit.lane === l ? '' : l)}
+												>
+													Bahn {l}
+												</button>
+											{/each}
+										</div>
+										<input
+											class="input bg-surface"
+											name="note"
+											maxlength="200"
+											placeholder="Notiz"
+											bind:value={edit.note}
+										/>
+										{#if form?.action === 'updateRun' && form.runId === r.id}<FormError
+												message={form.message}
+											/>{/if}
+										<div class="grid grid-cols-2 gap-2">
+											<button type="button" class="btn-secondary" onclick={() => (editing = null)}>
+												Abbrechen
+											</button>
+											<button class="btn-primary">Speichern</button>
+										</div>
+									</form>
+									<form
+										method="POST"
+										action="?reiter=runs&/deleteRun"
+										use:enhance
+										onsubmit={(e) => {
+											if (!confirm(`Run ${r.number} löschen?`)) e.preventDefault();
+										}}
+									>
+										<input type="hidden" name="runId" value={r.id} />
+										<button class="btn-ghost w-full text-danger hover:text-danger">
+											Run löschen
+										</button>
+									</form>
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/each}
+	</div>
+{:else}
+	<p class="card p-6 text-center text-sm text-muted">Noch keine Runs eingetragen.</p>
+{/if}

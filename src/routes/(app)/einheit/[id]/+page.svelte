@@ -1,18 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import {
-		ArrowLeft,
-		Clock,
-		Copy,
-		MapPin,
-		Pencil,
-		Timer,
-		Trash2,
-		Users,
-		Video
-	} from '@lucide/svelte';
+	import { ArrowLeft, Clock, Copy, MapPin, Pencil, Trash2, Users, Video } from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import RunsTab from '#lib/components/RunsTab.svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import { eventTime } from '#lib/calendar.ts';
 	import { CATEGORIES } from '#lib/categories.ts';
@@ -74,7 +65,7 @@
 </header>
 
 <div class="mx-auto flex max-w-3xl flex-col gap-4 px-4 pb-8 md:px-8">
-	<FormError message={form?.message} />
+	{#if !form?.action}<FormError message={form?.message} />{/if}
 
 	<!-- Kopf -->
 	<section class="relative overflow-hidden rounded-2xl border border-border bg-surface p-4 pl-6">
@@ -174,7 +165,7 @@
 		</section>
 		{#if data.creator}<p class="text-center text-xs text-muted">Angelegt von {data.creator}</p>{/if}
 	{:else if tab === 'runs'}
-		<EmptyState icon={Timer} title="Runs" text="Das Eintragen von Läufen kommt in Phase 4." />
+		<RunsTab runs={data.runs} writable={data.writable} {form} />
 	{:else}
 		<EmptyState icon={Video} title="Videos" text="Der Video-Upload kommt in Phase 6." />
 	{/if}

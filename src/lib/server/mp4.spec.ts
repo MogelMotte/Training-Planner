@@ -21,6 +21,12 @@ describe('MP4-Kopfdaten', () => {
 		expect(videoProblem(i)).toBeNull();
 	});
 
+	it('gedrehte Handyvideos werden als Hochformat erkannt', async () => {
+		// quer gespeichert (320×180) mit 90°-Drehmatrix
+		const i = await info('rotated-320x180.mp4');
+		expect(i.video).toMatchObject({ width: 180, height: 320 });
+	});
+
 	it('Hochformat 1080×1920 ist erlaubt', async () => {
 		const i = await info('portrait-1080x1920.mp4');
 		expect(i.video).toMatchObject({ width: 1080, height: 1920, codec: 'avc1' });

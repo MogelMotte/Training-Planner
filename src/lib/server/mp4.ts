@@ -67,8 +67,15 @@ function parseTrak(v: View, trak: Box) {
 	const handler = hdlr ? text(v.bytes, hdlr.start + 8) : '';
 
 	// Breite/Höhe stehen als 16.16-Festkommazahlen am Ende von tkhd
-	const width = Math.round(v.u32(tkhd.end - 8) / 65536);
-	const height = Math.round(v.u32(tkhd.end - 4) / 65536);
+	const codedWidth = Math.round(v.u32(tkhd.end - 8) / 65536);
+	const codedHeight = Math.round(v.u32(tkhd.end - 4) / 65536);
+	// Handyvideos sind oft quer gespeichert und per Drehmatrix hochkant (90°/270°):
+	// dann Breite und Höhe tauschen, damit die angezeigte Ausrichtung gespeichert wird.
+	const a = v.u32(tkhd.end - 44) | 0;
+	const b = v.u32(tkhd.end - 40) | 0;
+	const rotated = a === 0 && b !== 0;
+	const width = rotated ? codedHeight : codedWidth;
+	const height = rotated ? codedWidth : codedHeight;
 
 	let timescale = 0;
 	let duration = 0;

@@ -7,6 +7,7 @@ import { isISODate, isTime, type ISODate } from '#lib/dates.ts';
 import { UserError } from '../errors.ts';
 import { canManageGroup, groupRole, isCoach, isCoachOf } from '../permissions.ts';
 import type { User } from './users.ts';
+import { audiencesOf, type GroupAudience } from './audience.ts';
 
 export interface EventRow {
 	id: string;
@@ -251,6 +252,8 @@ export interface ExerciseInput {
 }
 
 export interface TrainingInput {
+	/** Nur beim Anlegen: zusätzliche Gruppen (je ein eigener Eintrag). */
+	extraGroups?: GroupAudience[];
 	groupId: string | null;
 	category: string;
 	title: string;
@@ -408,38 +411,41 @@ async function allowedExercises(db: D1Database, coachId: string, eventId?: strin
 
 /** Legt ein Training an – bei weiteren Terminen als Kopien an diesen Tagen. Gibt die IDs zurück. */
 export async function createTraining(db: D1Database, coach: User, input: TrainingInput) {
-	const v = await validateTraining(db, coach, input, await allowedExercises(db, coach.id));
+	const allowed = await allowedExercises(db, coach.id);
 	const now = Date.now();
 	const ids: string[] = [];
 	const statements: D1PreparedStatement[] = [];
-	for (const date of [v.date, ...v.extraDates]) {
-		const id = crypto.randomUUID();
-		ids.push(id);
-		statements.push(
-			db
-				.prepare(
-					`INSERT INTO events (id, group_id, created_by, type, category, title, location, date, end_date,
-					   start_time, end_time, plan, all_athletes, created_at, updated_at)
-					 VALUES (?, ?, ?, 'training', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-				)
-				.bind(
-					id,
-					v.groupId,
-					coach.id,
-					v.category,
-					v.title,
-					v.location,
-					date,
-					date,
-					v.startTime,
-					v.endTime,
-					v.plan,
-					v.allAthletes ? 1 : 0,
-					now,
-					now
-				),
-			...childStatements(db, id, v)
-		);
+	for (const audience of audiencesOf(input, input.extraGroups)) {
+		const v = await validateTraining(db, coach, { ...input, ...audience }, allowed);
+		for (const date of [v.date, ...v.extraDates]) {
+			const id = crypto.randomUUID();
+			ids.push(id);
+			statements.push(
+				db
+					.prepare(
+						`INSERT INTO events (id, group_id, created_by, type, category, title, location, date, end_date,
+						   start_time, end_time, plan, all_athletes, created_at, updated_at)
+						 VALUES (?, ?, ?, 'training', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+					)
+					.bind(
+						id,
+						v.groupId,
+						coach.id,
+						v.category,
+						v.title,
+						v.location,
+						date,
+						date,
+						v.startTime,
+						v.endTime,
+						v.plan,
+						v.allAthletes ? 1 : 0,
+						now,
+						now
+					),
+				...childStatements(db, id, v)
+			);
+		}
 	}
 	await db.batch(statements);
 	return ids;

@@ -47,14 +47,15 @@ export const actions: Actions = {
 		const user = requireUser(locals);
 		const type = entryTypeFromSlug(params.typ);
 		if (!type) error(404, 'Unbekannter Eintragstyp.');
+		const input = parseEntryForm(await request.formData(), type);
 		let id: string;
 		try {
-			id = await createEntry(db(), user, parseEntryForm(await request.formData(), type));
+			id = await createEntry(db(), user, input);
 		} catch (err) {
 			const message = userMessage(err);
 			if (message) return fail(400, { message });
 			throw err;
 		}
-		redirect(303, `/einheit/${id}`);
+		redirect(303, input.extraGroups?.length ? `/kalender?datum=${input.date}` : `/einheit/${id}`);
 	}
 };

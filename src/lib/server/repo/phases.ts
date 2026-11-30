@@ -9,6 +9,7 @@ import { UserError } from '../errors.ts';
 import { canManageGroup, groupRole, isCoach, isCoachOf } from '../permissions.ts';
 import { athletesOfGroups, type EventAthlete } from './events.ts';
 import type { User } from './users.ts';
+import { audiencesOf, type GroupAudience } from './audience.ts';
 
 export interface PhaseRow {
 	id: string;
@@ -90,6 +91,8 @@ export async function canEditPhase(db: D1Database, user: User, p: PhaseRow) {
 }
 
 export interface PhaseInput {
+	/** Nur beim Anlegen: zusätzliche Gruppen (je ein eigener Eintrag). */
+	extraGroups?: GroupAudience[];
 	groupId: string | null;
 	type: string;
 	startDate: string;
@@ -145,32 +148,38 @@ async function validatePhase(db: D1Database, coach: User, input: PhaseInput) {
 }
 
 export async function createPhase(db: D1Database, coach: User, input: PhaseInput) {
-	const v = await validatePhase(db, coach, input);
-	const id = crypto.randomUUID();
 	const now = Date.now();
-	await db.batch([
-		db
-			.prepare(
-				`INSERT INTO phases (id, group_id, created_by, type, start_date, end_date, all_athletes, note, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	const ids: string[] = [];
+	const statements: D1PreparedStatement[] = [];
+	for (const audience of audiencesOf(input, input.extraGroups)) {
+		const v = await validatePhase(db, coach, { ...input, ...audience });
+		const id = crypto.randomUUID();
+		ids.push(id);
+		statements.push(
+			db
+				.prepare(
+					`INSERT INTO phases (id, group_id, created_by, type, start_date, end_date, all_athletes, note, created_at, updated_at)
+					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				)
+				.bind(
+					id,
+					v.groupId,
+					coach.id,
+					v.type,
+					v.startDate,
+					v.endDate,
+					v.allAthletes ? 1 : 0,
+					v.note,
+					now,
+					now
+				),
+			...v.athleteIds.map((a) =>
+				db.prepare('INSERT INTO phase_athletes (phase_id, athlete_id) VALUES (?, ?)').bind(id, a)
 			)
-			.bind(
-				id,
-				v.groupId,
-				coach.id,
-				v.type,
-				v.startDate,
-				v.endDate,
-				v.allAthletes ? 1 : 0,
-				v.note,
-				now,
-				now
-			),
-		...v.athleteIds.map((a) =>
-			db.prepare('INSERT INTO phase_athletes (phase_id, athlete_id) VALUES (?, ?)').bind(id, a)
-		)
-	]);
-	return id;
+		);
+	}
+	await db.batch(statements);
+	return ids[0];
 }
 
 export async function updatePhase(db: D1Database, coach: User, id: string, input: PhaseInput) {

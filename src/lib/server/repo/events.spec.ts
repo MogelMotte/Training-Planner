@@ -213,3 +213,45 @@ describe('Werte vom letzten Mal', () => {
 		void later;
 	});
 });
+
+describe('Mehrere Gruppen', () => {
+	it('legt pro Gruppe einen Eintrag an – alles oder nichts', async () => {
+		const second = await createGroup(t.db, coach, 'Nachwuchs');
+		const foreign = await createGroup(t.db, stranger, 'Fremdgruppe');
+		const ids = await createTraining(
+			t.db,
+			coach,
+			base({
+				date: '2026-12-20',
+				extraDates: ['2026-12-27'],
+				extraGroups: [{ groupId: second, allAthletes: true, athleteIds: [] }]
+			})
+		);
+		expect(ids).toHaveLength(4); // 2 Gruppen × 2 Termine
+		const groupsOf = await Promise.all(ids.map(async (id) => (await getEvent(t.db, id))?.group_id));
+		expect(new Set(groupsOf)).toEqual(new Set([groupId, second]));
+
+		await expect(
+			createTraining(
+				t.db,
+				coach,
+				base({ extraGroups: [{ groupId, allAthletes: true, athleteIds: [] }] })
+			)
+		).rejects.toThrow(/nur einmal/);
+
+		const before = await listVisibleEvents(t.db, coach, '2026-12-21', '2026-12-21');
+		await expect(
+			createTraining(
+				t.db,
+				coach,
+				base({
+					date: '2026-12-21',
+					extraGroups: [{ groupId: foreign, allAthletes: true, athleteIds: [] }]
+				})
+			)
+		).rejects.toThrow(UserError);
+		expect(await listVisibleEvents(t.db, coach, '2026-12-21', '2026-12-21')).toHaveLength(
+			before.length
+		);
+	});
+});

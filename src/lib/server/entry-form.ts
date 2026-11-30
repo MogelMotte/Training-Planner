@@ -1,5 +1,5 @@
 /** Formular-Auswertung für Termin, Klausur, Wettkampf, Trainingslager und Verletzt/Krank. */
-import { field } from './form.ts';
+import { extraGroups, field } from './form.ts';
 import type { EntryInput } from './repo/entries.ts';
 
 export function parseEntryForm(form: FormData, type: string): EntryInput {
@@ -16,6 +16,7 @@ export function parseEntryForm(form: FormData, type: string): EntryInput {
 		allAthletes: field(form, 'allAthletes') === '1',
 		athleteIds: form.getAll('athleteIds').filter((v): v is string => typeof v === 'string'),
 		isPrivate: field(form, 'isPrivate') === '1',
-		absenceKind: field(form, 'absenceKind')
+		absenceKind: field(form, 'absenceKind'),
+		extraGroups: extraGroups(form)
 	};
 }

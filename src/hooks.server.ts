@@ -37,7 +37,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const response = await resolve(event, {
-		transformPageChunk: ({ html }) => html.replace('%theme%', theme)
+		transformPageChunk: ({ html }) =>
+			html
+				.replace('%theme%', theme)
+				.replace('%theme-color%', theme === 'light' ? '#f5f6f8' : '#0b0d10')
 	});
 	response.headers.set('X-Frame-Options', 'DENY');
 	response.headers.set('X-Content-Type-Options', 'nosniff');

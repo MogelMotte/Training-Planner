@@ -38,6 +38,12 @@ export default defineConfig(
 		}
 	},
 	{
+		// Hilfsskripte (z. B. Seed) laufen mit Node, ohne TypeScript-Projekt
+		files: ['scripts/**/*.mjs'],
+		...ts.configs.disableTypeChecked,
+		languageOptions: { parserOptions: { projectService: false } }
+	},
+	{
 		// Override or add rule settings here, such as:
 		// 'svelte/button-has-type': 'error'
 		rules: {

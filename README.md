@@ -29,6 +29,37 @@ Weitere Befehle:
 
 Systemcheck: `/status` zeigt, ob Datenbank und Video-Speicher erreichbar sind.
 
+## Testdaten (Seed)
+
+```bash
+npm run seed
+```
+
+Legt in der **lokalen** Datenbank Demo-Daten an: 1 Coach, 3 Athlet:innen (Mia, Leo, Nina) in der
+Gruppe „Speed Kader“, Trainings der letzten 4 und nächsten 2 Wochen (Kraft, Wand, Ausdauer), über
+100 Beispiel-Runs mit Fortschritt, eine Maximalkraft-Phase, einen Wettkampf, eine Klausur, eine
+Krankmeldung, Kraftwerte und Notizen. Danach `npm run dev` oder `npm run preview` starten und anmelden:
+
+| Konto                     | Passwort   |
+| ------------------------- | ---------- |
+| `coach@demo.speedplanner` | `demo1234` |
+| `mia@demo.speedplanner`   | `demo1234` |
+| `leo@demo.speedplanner`   | `demo1234` |
+| `nina@demo.speedplanner`  | `demo1234` |
+
+Das Skript kann beliebig oft laufen – alte Demo-Daten werden vorher gelöscht.
+Mit `npm run seed -- --remote` landen die Daten in der **echten** Datenbank auf Cloudflare
+(braucht `npx wrangler login`). Das ist nur zum Ausprobieren gedacht: Die Demo-Konten haben ein
+bekanntes Passwort und sollten danach wieder gelöscht werden (Skript erneut ausführen und die
+Zeilen in der D1-Konsole entfernen, oder die Konten in Ruhe lassen und nicht weitergeben).
+
+## App installieren (PWA)
+
+- **Android/Chrome:** Profil → „App auf dem Startbildschirm installieren“ (oder Browser-Menü → „App installieren“).
+- **iPhone/iPad:** in Safari auf „Teilen“ → „Zum Home-Bildschirm“ (Anleitung auch im Profil).
+- Ein Service Worker (`src/service-worker.ts`) speichert die App-Dateien zwischen; ohne Internet erscheint
+  eine Offline-Seite bzw. ein roter Hinweis. Daten (API, Videos) werden bewusst nie zwischengespeichert.
+
 ## Datenbank-Migrationen
 
 - Alle Änderungen am Datenbankschema liegen als SQL-Dateien in `migrations/`

@@ -7,6 +7,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Section from '#lib/components/Section.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
+	import InstallApp from '#lib/components/InstallApp.svelte';
 	import { formatRelative } from '#lib/format.ts';
 	import { NAME_MAX, NAME_MIN, TAG_MAX, TAG_MIN } from '#lib/riot-id.ts';
 	import type { PageProps } from './$types';
@@ -182,6 +183,7 @@
 	<Section title="Einstellungen">
 		<div class="flex flex-col gap-3">
 			<ThemeToggle theme={data.theme} />
+			<InstallApp />
 
 			<!-- Rolle -->
 			{#if true}

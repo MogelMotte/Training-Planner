@@ -14,6 +14,8 @@
 	} from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RunsTab from '#lib/components/RunsTab.svelte';
+	import VideoCard from '#lib/components/VideoCard.svelte';
+	import VideoUploader from '#lib/components/VideoUploader.svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import { eventTime } from '#lib/calendar.ts';
 	import { eventStyle } from '#lib/categories.ts';
@@ -211,9 +213,29 @@
 					Angelegt von {data.creator}
 				</p>{/if}
 		{:else if tab === 'runs'}
-			<RunsTab runs={data.runs} writable={data.writable} {form} />
+			<RunsTab
+				runs={data.runs}
+				writable={data.writable}
+				{form}
+				videoByRun={Object.fromEntries(
+					data.videos.filter((v) => v.run_id).map((v) => [v.run_id, v.id])
+				)}
+			/>
 		{:else}
-			<EmptyState icon={Video} title="Videos" text="Der Video-Upload kommt in Phase 6." />
+			{#if data.videoUploaders.length}
+				<VideoUploader eventId={ev.id} athletes={data.videoUploaders} runs={data.runs} />
+			{/if}
+			{#if data.videos.length}
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+					{#each data.videos as v (v.id)}<VideoCard video={v} />{/each}
+				</div>
+			{:else}
+				<EmptyState
+					icon={Video}
+					title="Noch keine Videos"
+					text="Videos zu dieser Einheit erscheinen hier."
+				/>
+			{/if}
 		{/if}
 	{/if}
 </div>

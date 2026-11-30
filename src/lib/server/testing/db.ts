@@ -21,5 +21,5 @@ export async function setupTestDb() {
 			role
 		});
 	}
-	return { db, user, dispose: () => proxy.dispose() };
+	return { db, bucket: proxy.env.VIDEOS, user, dispose: () => proxy.dispose() };
 }

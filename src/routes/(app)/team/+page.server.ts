@@ -14,6 +14,7 @@ import {
 	sendAthleteRequest,
 	withdrawRequest
 } from '#lib/server/repo/team.ts';
+import { storageUsage, totalStorage } from '#lib/server/repo/videos.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -40,7 +41,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	for (const m of memberships)
 		groupsOf.set(m.user_id, [...(groupsOf.get(m.user_id) ?? []), m.name]);
 
+	const [usage, total] = await Promise.all([
+		storageUsage(
+			database,
+			coachGroups.map((g) => g.id)
+		),
+		totalStorage(database)
+	]);
+
 	return {
+		storage: { ...usage, total },
 		athletes: athletes.map((a) => ({ ...a, groups: groupsOf.get(a.id) ?? [] })),
 		outgoing,
 		groups: coachGroups

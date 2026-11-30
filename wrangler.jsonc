@@ -1,0 +1,33 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "training-planner",
+	"compatibility_date": "2026-11-30",
+	"compatibility_flags": ["nodejs_als"],
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	"workers_dev": true,
+	"preview_urls": true,
+	"observability": {
+		"enabled": true
+	},
+	// D1-Datenbank: Die database_id wird nach dem Anlegen im Cloudflare-Dashboard hier eingetragen.
+	// Die Migrationen in ./migrations werden beim ersten Request automatisch von der App eingespielt.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "training-planner-db",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	// R2-Bucket für Videos (nicht öffentlich)
+	"r2_buckets": [
+		{
+			"binding": "VIDEOS",
+			"bucket_name": "training-planner-videos"
+		}
+	]
+}

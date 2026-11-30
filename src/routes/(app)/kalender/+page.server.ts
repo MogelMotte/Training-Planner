@@ -3,16 +3,20 @@ import { db } from '#lib/server/env.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { athletesForEvents, athletesOfGroups, listVisibleEvents } from '#lib/server/repo/events.ts';
 import { athletesForPhases, listVisiblePhases } from '#lib/server/repo/phases.ts';
+import { pick, readPrefs, writePrefs } from '#lib/server/prefs.ts';
 import { listMyGroups } from '#lib/server/repo/team.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const user = requireUser(locals, url);
 	const database = db();
 	const params = url.searchParams;
+	// Zuletzt gewählte Ansicht und Filter bleiben beim nächsten Öffnen erhalten (pro Gerät)
+	const saved = readPrefs(cookies, 'kalender');
 
 	const view =
-		(['monat', 'woche', 'tag'] as const).find((v) => v === params.get('ansicht')) ?? 'woche';
+		(['monat', 'woche', 'tag'] as const).find((v) => v === pick(params, 'ansicht', saved)) ??
+		'woche';
 	const today = todayISO();
 	const dateParam = params.get('datum') ?? '';
 	const date: ISODate = isISODate(dateParam) ? dateParam : today;
@@ -28,10 +32,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	}
 
 	const groups = await listMyGroups(database, user.id);
-	const groupParam = params.get('gruppe');
+	const groupParam = pick(params, 'gruppe', saved);
 	const groupId = groups.some((g) => g.id === groupParam) ? groupParam : null;
-	const athleteFilter = params.get('athlet') || null;
-	const onlyMine = params.get('meine') === '1';
+	const athleteParam = pick(params, 'athlet', saved);
+	let athleteFilter = athleteParam && athleteParam !== 'alle' ? athleteParam : null;
+	const onlyMine = pick(params, 'meine', saved) === '1';
 
 	const [events, phases, groupAthletes] = await Promise.all([
 		listVisibleEvents(database, user, from, to, groupId),
@@ -51,6 +56,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			phases.map((p) => p.id)
 		)
 	]);
+
+	// Unbekannte Athlet:in (z. B. Verbindung gelöst) → Filter zurücksetzen
+	if (
+		athleteFilter &&
+		![...groupAthletes.values(), ...assigned.values()].some((list) =>
+			list.some((a) => a.id === athleteFilter)
+		)
+	)
+		athleteFilter = null;
 
 	const items = events
 		.map((e) => {
@@ -124,6 +138,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		for (const a of list) athleteOptions.set(a.id, `${a.name}#${a.tag}`);
 	for (const list of assigned.values())
 		for (const a of list) athleteOptions.set(a.id, `${a.name}#${a.tag}`);
+
+	writePrefs(cookies, 'kalender', {
+		ansicht: view,
+		gruppe: groupId ?? 'alle',
+		athlet: athleteFilter ?? 'alle',
+		meine: onlyMine ? '1' : '0'
+	});
 
 	return {
 		view,

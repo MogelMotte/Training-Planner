@@ -4,6 +4,7 @@
 import { field } from './form.ts';
 import {
 	athletesOfGroups,
+	lastExerciseValues,
 	listExercises,
 	type ExerciseInput,
 	type TrainingInput
@@ -79,9 +80,10 @@ export async function trainingFormOptions(
 	coach: User,
 	usedExerciseIds: string[] = []
 ) {
-	const [audience, exercises] = await Promise.all([
+	const [audience, exercises, defaults] = await Promise.all([
 		audienceOptions(db, coach),
-		listExercises(db, coach.id, usedExerciseIds)
+		listExercises(db, coach.id, usedExerciseIds),
+		lastExerciseValues(db, coach.id)
 	]);
-	return { ...audience, exercises };
+	return { ...audience, exercises, defaults };
 }

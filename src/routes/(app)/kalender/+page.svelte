@@ -137,7 +137,7 @@
 		<div class="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
 			{#each views as v (v.key)}
 				<a
-					href={href({ ansicht: v.key === 'woche' ? null : v.key })}
+					href={href({ ansicht: v.key })}
 					role="tab"
 					aria-selected={data.view === v.key}
 					class="rounded-lg py-2 text-center text-sm font-semibold transition {data.view === v.key
@@ -167,7 +167,7 @@
 						class="input"
 						aria-label="Gruppe"
 						value={data.filters.groupId ?? ''}
-						onchange={(e) => setFilter('gruppe', e.currentTarget.value)}
+						onchange={(e) => setFilter('gruppe', e.currentTarget.value || 'alle')}
 					>
 						<option value="">Alle Gruppen</option>
 						{#each data.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
@@ -177,7 +177,7 @@
 					class="input"
 					aria-label="Athlet:in"
 					value={data.filters.athleteId ?? ''}
-					onchange={(e) => setFilter('athlet', e.currentTarget.value)}
+					onchange={(e) => setFilter('athlet', e.currentTarget.value || 'alle')}
 				>
 					<option value="">Alle Athlet:innen</option>
 					{#each data.athleteOptions as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
@@ -190,7 +190,7 @@
 						type="checkbox"
 						class="size-5 rounded border-border bg-surface text-accent focus:ring-accent"
 						checked={data.filters.onlyMine}
-						onchange={(e) => setFilter('meine', e.currentTarget.checked ? '1' : null)}
+						onchange={(e) => setFilter('meine', e.currentTarget.checked ? '1' : '0')}
 					/>
 				</label>
 			</div>

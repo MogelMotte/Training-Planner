@@ -3,7 +3,7 @@ import { isISODate } from '#lib/dates.ts';
 import { db } from '#lib/server/env.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { listVisibleVideos } from '#lib/server/repo/videos.ts';
-import { runLabel } from '#lib/video/labels.ts';
+import { runLabelLong } from '#lib/video/labels.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -42,7 +42,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			event_label:
 				v.event_title || eventStyle({ type: v.event_type, category: v.event_category }).label,
 			run_number: v.run_number,
-			run_label: runLabel(v.run_number, v.run_status, v.run_time_ms),
+			run_status: v.run_status,
+			run_time_ms: v.run_time_ms,
+			run_label: runLabelLong(v.run_number, v.run_status, v.run_time_ms, v.run_reaction_ms),
 			is_mine: v.athlete_id === user.id
 		}))
 	};

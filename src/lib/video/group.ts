@@ -57,3 +57,33 @@ export function groupByAthlete<T extends ListedVideo>(videos: T[]) {
 		g.videos.sort((a, b) => b.event_date.localeCompare(a.event_date) || byRun(a, b));
 	return list.sort((a, b) => a.label.localeCompare(b.label, 'de'));
 }
+
+export type VideoSort = 'gruppiert' | 'schnell' | 'langsam' | 'naehe';
+
+interface Timed {
+	created_at: number;
+	run_status?: string | null;
+	run_time_ms?: number | null;
+}
+
+const validTime = (v: Timed) =>
+	v.run_status === 'valid' && v.run_time_ms != null ? v.run_time_ms : null;
+
+/**
+ * Sortiert nach Laufzeit des verknüpften Runs. Videos ohne gültige Zeit kommen ans Ende.
+ * „naehe“: geringste Abweichung zur Zielzeit zuerst.
+ */
+export function sortByTime<T extends Timed>(
+	videos: T[],
+	sort: Exclude<VideoSort, 'gruppiert'>,
+	targetMs: number | null
+) {
+	const key = (v: T) => {
+		const t = validTime(v);
+		if (t === null) return Infinity;
+		if (sort === 'schnell') return t;
+		if (sort === 'langsam') return -t;
+		return targetMs === null ? t : Math.abs(t - targetMs);
+	};
+	return [...videos].sort((a, b) => key(a) - key(b) || b.created_at - a.created_at);
+}

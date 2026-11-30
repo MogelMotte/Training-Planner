@@ -22,7 +22,7 @@ import { findUserById } from '#lib/server/repo/users.ts';
 import { canUploadVideoFor, listEventVideos } from '#lib/server/repo/videos.ts';
 import { field } from '#lib/server/form.ts';
 import { parseSeconds } from '#lib/runs.ts';
-import { runLabel } from '#lib/video/labels.ts';
+import { runLabelLong } from '#lib/video/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
@@ -75,7 +75,9 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		event_label: '',
 		run_id: v.run_id,
 		run_number: v.run_number,
-		run_label: runLabel(v.run_number, v.run_status, v.run_time_ms)
+		run_status: v.run_status,
+		run_time_ms: v.run_time_ms,
+		run_label: runLabelLong(v.run_number, v.run_status, v.run_time_ms, v.run_reaction_ms)
 	}));
 
 	return {

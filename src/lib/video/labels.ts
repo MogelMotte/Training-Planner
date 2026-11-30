@@ -7,6 +7,18 @@ export function runLabel(number: number | null, status: string | null, timeMs: n
 	return `Run ${number} · ${result}`;
 }
 
+/** „Run 3 · 5.130 · RT 0.152“ – mit Reaktionszeit, wenn vorhanden */
+export function runLabelLong(
+	number: number | null,
+	status: string | null,
+	timeMs: number | null,
+	reactionMs: number | null
+) {
+	const base = runLabel(number, status, timeMs);
+	if (!base) return null;
+	return reactionMs === null ? base : `${base} · RT ${formatMs(reactionMs)}`;
+}
+
 /** z. B. „Mia_2026-11-30_Run-3_5.130.mp4“ – nur Zeichen, die überall als Dateiname gehen. */
 export function videoFileName(v: {
 	athlete_name: string;

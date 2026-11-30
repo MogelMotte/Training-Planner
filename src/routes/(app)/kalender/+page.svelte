@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { CalendarDays, ChevronLeft, ChevronRight, SlidersHorizontal } from '@lucide/svelte';
+	import { CalendarDays, ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import EventCard from '#lib/components/EventCard.svelte';
 	import Fab from '#lib/components/Fab.svelte';
@@ -29,13 +29,6 @@
 		{ key: 'woche', label: 'Woche' },
 		{ key: 'monat', label: 'Monat' }
 	] as const;
-
-	let showFilters = $state(false);
-	const activeFilters = $derived(
-		(data.filters.groupId ? 1 : 0) +
-			(data.filters.athleteId ? 1 : 0) +
-			(data.filters.onlyMine ? 1 : 0)
-	);
 
 	/** Link mit geänderten Parametern (alle anderen bleiben erhalten). */
 	function href(changes: Record<string, string | null>) {
@@ -111,22 +104,6 @@
 		<div class="flex items-center justify-between gap-2">
 			<h1 class="text-xl font-extrabold tracking-tight md:text-3xl">Kalender</h1>
 			<div class="flex items-center gap-1">
-				<button
-					type="button"
-					class="btn-ghost relative min-h-10 px-3"
-					onclick={() => (showFilters = !showFilters)}
-					aria-expanded={showFilters}
-					aria-label="Filter"
-				>
-					<SlidersHorizontal class="size-5" />
-					{#if activeFilters}
-						<span
-							class="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-accent text-[10px] font-bold text-accent-contrast"
-						>
-							{activeFilters}
-						</span>
-					{/if}
-				</button>
 				{#if data.date !== data.today}
 					<a href={href({ datum: null })} class="btn-secondary min-h-10 px-3 text-sm">Heute</a>
 				{/if}
@@ -149,6 +126,47 @@
 			{/each}
 		</div>
 
+		<!-- Filter: immer sichtbar, damit man sofort sieht, was ausgewählt ist -->
+		<div class="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[1fr_1fr_auto]">
+			{#if data.groups.length > 1}
+				<select
+					class="col-span-2 input min-h-10 min-w-0 truncate py-1 pr-8 text-sm sm:col-span-1 {data
+						.filters.groupId
+						? 'border-accent text-accent'
+						: ''}"
+					aria-label="Gruppe"
+					value={data.filters.groupId ?? ''}
+					onchange={(e) => setFilter('gruppe', e.currentTarget.value || 'alle')}
+				>
+					<option value="">Alle Gruppen</option>
+					{#each data.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+				</select>
+			{/if}
+			<select
+				class="input min-h-10 min-w-0 truncate py-1 pr-8 text-sm {data.groups.length > 1
+					? ''
+					: 'sm:col-span-2'} {data.filters.athleteId ? 'border-accent text-accent' : ''}"
+				aria-label="Athlet:in"
+				value={data.filters.athleteId ?? ''}
+				onchange={(e) => setFilter('athlet', e.currentTarget.value || 'alle')}
+			>
+				<option value="">Alle Athlet:innen</option>
+				{#each data.athleteOptions as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
+			</select>
+			<button
+				type="button"
+				role="switch"
+				aria-checked={data.filters.onlyMine}
+				class="min-h-10 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition {data
+					.filters.onlyMine
+					? 'border-accent bg-accent/15 text-accent'
+					: 'border-border bg-surface-2 text-muted'}"
+				onclick={() => setFilter('meine', data.filters.onlyMine ? '0' : '1')}
+			>
+				Nur meine
+			</button>
+		</div>
+
 		<!-- Zeitraum -->
 		<div class="flex items-center justify-between gap-2">
 			<a href={href({ datum: step(-1) })} class="btn-ghost min-h-10 px-2" aria-label="Zurück">
@@ -159,42 +177,6 @@
 				<ChevronRight class="size-6" />
 			</a>
 		</div>
-
-		{#if showFilters}
-			<div class="grid gap-2 rounded-xl bg-surface p-3 sm:grid-cols-3">
-				{#if data.groups.length > 1}
-					<select
-						class="input"
-						aria-label="Gruppe"
-						value={data.filters.groupId ?? ''}
-						onchange={(e) => setFilter('gruppe', e.currentTarget.value || 'alle')}
-					>
-						<option value="">Alle Gruppen</option>
-						{#each data.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-					</select>
-				{/if}
-				<select
-					class="input"
-					aria-label="Athlet:in"
-					value={data.filters.athleteId ?? ''}
-					onchange={(e) => setFilter('athlet', e.currentTarget.value || 'alle')}
-				>
-					<option value="">Alle Athlet:innen</option>
-					{#each data.athleteOptions as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
-				</select>
-				<label
-					class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl bg-surface-2 px-3"
-				>
-					<span class="text-sm font-medium">Nur meine</span>
-					<input
-						type="checkbox"
-						class="size-5 rounded border-border bg-surface text-accent focus:ring-accent"
-						checked={data.filters.onlyMine}
-						onchange={(e) => setFilter('meine', e.currentTarget.checked ? '1' : '0')}
-					/>
-				</label>
-			</div>
-		{/if}
 	</div>
 </header>
 

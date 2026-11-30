@@ -39,6 +39,7 @@
 	let video = $state<HTMLVideoElement | null>(null);
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let stage = $state<HTMLDivElement | null>(null);
+	let root = $state<HTMLDivElement | null>(null);
 	let objectUrl = $state('');
 	let loadProgress = $state(0);
 	let decodeProgress = $state(0);
@@ -289,7 +290,7 @@
 		setTime(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * duration);
 	}
 
-	const PX_PER_FRAME = 9;
+	const PX_PER_FRAME = 7;
 	const TICK_GAP = 14;
 	let jogOffset = $state(0);
 	let jogActive = $state(false);
@@ -385,7 +386,9 @@
 	let draft = $state<Shape | null>(null);
 	/** Winkel: erst Strecke ziehen, dann den dritten Punkt antippen */
 	let pendingAngle = $state<Extract<Shape, { kind: 'angle' }> | null>(null);
-	let overlay = $state<SVGSVGElement | null>(null);
+	/** Normale HTML-Ebene für die Fingereingaben – Safari ignoriert touch-action auf SVG
+	 *  und bricht sonst nach kurzer Bewegung ab (Scrollen/Zoomen übernimmt). */
+	let overlay = $state<HTMLDivElement | null>(null);
 
 	function toPoint(e: PointerEvent): P {
 		const r = overlay!.getBoundingClientRect();
@@ -503,9 +506,16 @@
 			stageH = stage.clientHeight;
 		});
 		if (stage) ro.observe(stage);
+		// iOS: Scrollen, Zurückwischen und Zoomen in der Analyse komplett unterbinden,
+		// sonst bricht ein Zeichenstrich nach kurzer Bewegung ab
+		const block = (e: TouchEvent) => {
+			if (e.cancelable) e.preventDefault();
+		};
+		root?.addEventListener('touchmove', block, { passive: false });
 		// Aufräumen nur im Browser (onDestroy liefe auch auf dem Server)
 		return () => {
 			ro.disconnect();
+			root?.removeEventListener('touchmove', block);
 			controller.abort();
 			cancelAnimationFrame(raf);
 			cancelAnimationFrame(flingRaf);
@@ -517,7 +527,10 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="fixed inset-0 z-50 overflow-hidden bg-black text-white select-none">
+<div
+	bind:this={root}
+	class="fixed inset-0 z-50 touch-none overflow-hidden overscroll-none bg-black text-white select-none"
+>
 	<!-- Bühne -->
 	<div bind:this={stage} class="absolute inset-0">
 		<div
@@ -540,18 +553,11 @@
 				class="absolute inset-0 size-full {mode === 'frames' ? '' : 'invisible'}"
 			></canvas>
 
-			<!-- Zeichenebene -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<!-- Zeichnungen -->
 			<svg
-				bind:this={overlay}
-				class="absolute inset-0 size-full touch-none {tool ? 'cursor-crosshair' : ''}"
+				class="pointer-events-none absolute inset-0 size-full"
 				viewBox="0 0 {natW || 9} {natH || 16}"
 				preserveAspectRatio="none"
-				style="pointer-events: {tool ? 'auto' : 'none'}"
-				onpointerdown={drawDown}
-				onpointermove={drawMove}
-				onpointerup={drawUp}
-				onpointercancel={drawUp}
 			>
 				{#each draft ? [...shapes, draft] : pendingAngle ? [...shapes, pendingAngle] : shapes as s, i (i)}
 					<g
@@ -607,6 +613,17 @@
 					</g>
 				{/each}
 			</svg>
+			<!-- Eingabeebene zum Zeichnen -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				bind:this={overlay}
+				data-draw-layer
+				class="absolute inset-0 touch-none {tool ? 'cursor-crosshair' : 'pointer-events-none'}"
+				onpointerdown={drawDown}
+				onpointermove={drawMove}
+				onpointerup={drawUp}
+				onpointercancel={drawUp}
+			></div>
 		</div>
 
 		<!-- Antippen = Abspielen/Pause (nur ohne Zeichenwerkzeug) -->

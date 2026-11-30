@@ -1,0 +1,80 @@
+/**
+ * Gemeinsame Logik für „Training anlegen“ und „Training bearbeiten“.
+ */
+import { field } from './form.ts';
+import {
+	athletesOfGroups,
+	listExercises,
+	type ExerciseInput,
+	type TrainingInput
+} from './repo/events.ts';
+import { listConnectedAthletes, listMyGroups } from './repo/team.ts';
+import type { User } from './repo/users.ts';
+
+const toNum = (v: unknown): number | null => {
+	if (v === null || v === undefined || v === '') return null;
+	if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+	if (typeof v !== 'string') return NaN;
+	const n = Number(v.replace(',', '.'));
+	return Number.isFinite(n) ? n : NaN;
+};
+
+export function parseTrainingForm(form: FormData): TrainingInput {
+	let exercises: ExerciseInput[] = [];
+	try {
+		const raw = JSON.parse(field(form, 'exercises') || '[]') as unknown;
+		if (Array.isArray(raw))
+			exercises = raw.slice(0, 50).map((r: Record<string, unknown>) => ({
+				exerciseId: typeof r.exerciseId === 'string' ? r.exerciseId : '',
+				sets: toNum(r.sets),
+				reps:
+					typeof r.reps === 'string' ? r.reps : typeof r.reps === 'number' ? String(r.reps) : null,
+				restSeconds: toNum(r.restSeconds),
+				weightKg: toNum(r.weightKg)
+			}));
+	} catch {
+		exercises = [];
+	}
+	return {
+		groupId: field(form, 'groupId') || null,
+		category: field(form, 'category'),
+		title: field(form, 'title'),
+		location: field(form, 'location'),
+		date: field(form, 'date'),
+		startTime: field(form, 'startTime'),
+		endTime: field(form, 'endTime'),
+		plan: field(form, 'plan'),
+		allAthletes: field(form, 'allAthletes') === '1',
+		athleteIds: form.getAll('athleteIds').filter((v): v is string => typeof v === 'string'),
+		exercises,
+		extraDates: form
+			.getAll('extraDates')
+			.filter((v): v is string => typeof v === 'string' && v !== '')
+	};
+}
+
+/** Auswahlmöglichkeiten für das Formular: Gruppen (mit Athlet:innen), verbundene Athlet:innen, Übungen. */
+export async function trainingFormOptions(
+	db: D1Database,
+	coach: User,
+	usedExerciseIds: string[] = []
+) {
+	const groups = (await listMyGroups(db, coach.id)).filter((g) => g.my_role === 'coach');
+	const [members, connected, exercises] = await Promise.all([
+		athletesOfGroups(
+			db,
+			groups.map((g) => g.id)
+		),
+		listConnectedAthletes(db, coach.id),
+		listExercises(db, coach.id, usedExerciseIds)
+	]);
+	return {
+		groups: groups.map((g) => ({
+			id: g.id,
+			name: g.name,
+			athletes: (members.get(g.id) ?? []).map((a) => ({ id: a.id, label: `${a.name}#${a.tag}` }))
+		})),
+		connected: connected.map((a) => ({ id: a.id, label: `${a.name}#${a.tag}` })),
+		exercises
+	};
+}

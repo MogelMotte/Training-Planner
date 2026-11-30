@@ -186,7 +186,7 @@
 						action="?/delete"
 						use:enhance
 						onsubmit={confirmSubmit(
-							`Gruppe „${data.group.name}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.`
+							`Gruppe „${data.group.name}“ wirklich löschen? Alle Trainings der Gruppe werden ebenfalls gelöscht. Das kann nicht rückgängig gemacht werden.`
 						)}
 					>
 						<button class="btn-ghost w-full text-danger hover:text-danger">

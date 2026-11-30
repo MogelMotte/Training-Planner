@@ -49,6 +49,12 @@ export interface PreparedVideo {
 
 export class VideoError extends Error {}
 
+/** Ausschnitt in Sekunden (bezogen auf das Originalvideo). */
+export interface Trim {
+	start: number;
+	end: number;
+}
+
 export async function analyse(file: Blob): Promise<VideoInfo> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 	try {
@@ -102,7 +108,8 @@ async function transcodeWithWebCodecs(
 	info: VideoInfo,
 	quality: typeof QUALITY_HIGH,
 	onProgress: (p: number) => void,
-	signal: AbortSignal
+	signal: AbortSignal,
+	trim: Trim | null
 ) {
 	await ensureAac();
 	const size = targetSize(info.width, info.height);
@@ -123,6 +130,7 @@ async function transcodeWithWebCodecs(
 				...(fitsFps(info.fps) ? {} : { frameRate: MAX_FPS })
 			},
 			audio: { codec: 'aac' },
+			...(trim ? { trim } : {}),
 			showWarnings: false
 		});
 		if (!conversion.isValid) throw new VideoError('Dieses Video kann der Browser nicht umwandeln.');
@@ -148,7 +156,8 @@ async function transcodeWithFfmpeg(
 	info: VideoInfo,
 	crf: number,
 	onProgress: (p: number) => void,
-	signal: AbortSignal
+	signal: AbortSignal,
+	trim: Trim | null
 ) {
 	const [{ FFmpeg }, { fetchFile, toBlobURL }] = await Promise.all([
 		import('@ffmpeg/ffmpeg'),
@@ -171,8 +180,10 @@ async function transcodeWithFfmpeg(
 			...(fitsFps(info.fps) ? [] : [`fps=${MAX_FPS}`])
 		];
 		await ffmpeg.exec([
+			...(trim ? ['-ss', trim.start.toFixed(3)] : []),
 			'-i',
 			'in',
+			...(trim ? ['-t', (trim.end - trim.start).toFixed(3)] : []),
 			...(filters.length ? ['-vf', filters.join(',')] : []),
 			'-c:v',
 			'libx264',
@@ -266,33 +277,40 @@ function thumbnailWithVideoElement(video: Blob): Promise<Blob | null> {
 export async function prepareVideo(
 	file: File,
 	onProgress: (stage: Stage, progress: number) => void,
-	signal: AbortSignal
+	signal: AbortSignal,
+	trim: Trim | null = null
 ): Promise<PreparedVideo> {
 	onProgress('analyse', 0);
 	const info = await analyse(file);
 	let blob: Blob = file;
 	let transcoded = false;
 
-	if (needsTranscode(info, file.size)) {
+	// Zuschneiden nur, wenn wirklich etwas weggeschnitten wird
+	const cut =
+		trim && (trim.start > 0.05 || trim.end < info.durationSec - 0.05)
+			? { start: Math.max(0, trim.start), end: Math.min(info.durationSec, trim.end) }
+			: null;
+
+	if (cut || needsTranscode(info, file.size)) {
 		transcoded = true;
 		onProgress('optimize', 0);
 		const report = (p: number) => onProgress('optimize', p);
 		const useWebCodecs = await webCodecsAvailable();
 		blob = useWebCodecs
-			? await transcodeWithWebCodecs(file, info, QUALITY_HIGH, report, signal)
-			: await transcodeWithFfmpeg(file, info, 23, report, signal);
+			? await transcodeWithWebCodecs(file, info, QUALITY_HIGH, report, signal, cut)
+			: await transcodeWithFfmpeg(file, info, 23, report, signal, cut);
 		// Noch zu groß (sehr langes Video)? Zweiter Versuch mit geringerer Qualität.
 		if (blob.size > MAX_VIDEO_BYTES) {
 			onProgress('optimize', 0);
 			blob = useWebCodecs
-				? await transcodeWithWebCodecs(file, info, QUALITY_MEDIUM, report, signal)
-				: await transcodeWithFfmpeg(file, info, 28, report, signal);
+				? await transcodeWithWebCodecs(file, info, QUALITY_MEDIUM, report, signal, cut)
+				: await transcodeWithFfmpeg(file, info, 28, report, signal, cut);
 		}
 	}
 	if (signal.aborted) throw new VideoError('Abgebrochen.');
 	if (blob.size > MAX_VIDEO_BYTES)
 		throw new VideoError(
-			'Das Video ist auch nach dem Optimieren größer als 200 MB. Bitte kürze es vorher (z. B. in der Fotos-App).'
+			'Das Video ist auch nach dem Optimieren größer als 200 MB. Bitte schneide es kürzer zu.'
 		);
 
 	// Endgültige Werte aus dem fertigen Video lesen
@@ -311,4 +329,38 @@ export async function prepareVideo(
 		durationMs: Math.round(out.durationSec * 1000),
 		transcoded
 	};
+}
+
+/**
+ * Kleine Vorschaubilder über die ganze Länge (für die Zuschneide-Leiste).
+ * Liefert eine leere Liste, wenn der Browser das Video nicht dekodieren kann.
+ */
+export async function filmstrip(file: Blob, count: number, height = 96): Promise<string[]> {
+	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		if (!track || !(await track.canDecode())) return [];
+		const start = await track.getFirstTimestamp();
+		const duration = await track.computeDuration();
+		const sink = new CanvasSink(track, {
+			height,
+			fit: 'cover',
+			width: Math.round((height * 9) / 16)
+		});
+		const times = Array.from(
+			{ length: count },
+			(_, i) => start + ((duration - start) * (i + 0.5)) / count
+		);
+		const urls: string[] = [];
+		for await (const frame of sink.canvasesAtTimestamps(times)) {
+			if (!frame) continue;
+			const blob = await canvasToJpeg(frame.canvas);
+			if (blob) urls.push(URL.createObjectURL(blob));
+		}
+		return urls;
+	} catch {
+		return [];
+	} finally {
+		input.dispose();
+	}
 }

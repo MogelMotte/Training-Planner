@@ -8,6 +8,7 @@
 	import { labelFullDate, labelShortDate } from '#lib/dates.ts';
 	import VideoSortBar from '#lib/components/VideoSortBar.svelte';
 	import { groupByAthlete, groupByTraining, sortByTime, type VideoSort } from '#lib/video/group.ts';
+	import { runInfo } from '#lib/video/labels.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -53,34 +54,38 @@
 		{/each}
 	</div>
 
-	<!-- Filter in einer Zeile -->
-	<div class="flex flex-wrap items-end gap-2">
+	<!-- Filter kompakt -->
+	<div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
 		{#if data.athletes.length > 1}
-			<label class="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted sm:flex-none">
-				Athlet:in
-				<select
-					class="input"
-					value={data.filters.athleteId ?? ''}
-					onchange={(e) => setFilter('athlet', e.currentTarget.value)}
-				>
-					<option value="">Alle</option>
-					{#each data.athletes as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
-				</select>
-			</label>
+			<select
+				class="col-span-2 input min-h-10 py-1 text-sm sm:w-56 {data.filters.athleteId
+					? 'border-accent text-accent'
+					: ''}"
+				aria-label="Athlet:in"
+				value={data.filters.athleteId ?? ''}
+				onchange={(e) => setFilter('athlet', e.currentTarget.value)}
+			>
+				<option value="">Alle Athlet:innen</option>
+				{#each data.athletes as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
+			</select>
 		{/if}
-		<label class="flex flex-1 flex-col gap-1 text-xs text-muted sm:flex-none">
+		<label
+			class="flex items-center gap-2 rounded-xl border border-border bg-surface-2 pl-3 text-xs text-muted"
+		>
 			Von
 			<input
-				class="input"
+				class="min-h-10 w-full min-w-0 border-0 bg-transparent py-1 pr-2 pl-0 text-sm text-text focus:ring-0"
 				type="date"
 				value={data.filters.from ?? ''}
 				onchange={(e) => setFilter('von', e.currentTarget.value)}
 			/>
 		</label>
-		<label class="flex flex-1 flex-col gap-1 text-xs text-muted sm:flex-none">
+		<label
+			class="flex items-center gap-2 rounded-xl border border-border bg-surface-2 pl-3 text-xs text-muted"
+		>
 			Bis
 			<input
-				class="input"
+				class="min-h-10 w-full min-w-0 border-0 bg-transparent py-1 pr-2 pl-0 text-sm text-text focus:ring-0"
 				type="date"
 				value={data.filters.to ?? ''}
 				onchange={(e) => setFilter('bis', e.currentTarget.value)}
@@ -89,9 +94,9 @@
 		{#if active}
 			<a
 				href="/videos{data.filters.groupBy === 'athlet' ? '?gruppe=athlet' : ''}"
-				class="btn-ghost min-h-11 text-sm"
+				class="col-span-2 text-center text-sm font-medium text-accent sm:text-left"
 			>
-				Zurücksetzen
+				Filter zurücksetzen
 			</a>
 		{/if}
 	</div>
@@ -109,14 +114,15 @@
 				: 'Lade Videos in einer Trainingseinheit im Reiter „Videos“ hoch.'}
 		/>
 	{:else if sort !== 'gruppiert'}
-		<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+		<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 			{#each sorted as v (v.id)}
 				<VideoCard
 					id={v.id}
 					hasThumb={v.has_thumb}
 					durationMs={v.duration_ms}
-					title="{v.athlete_name} · {labelShortDate(v.event_date)}"
-					subtitle={v.run_label ?? 'Ohne Run'}
+					title={v.athlete_name}
+					meta="{labelShortDate(v.event_date)} · {v.event_label}"
+					run={runInfo(v)}
 					highlight={v.is_mine}
 				/>
 			{/each}
@@ -134,14 +140,14 @@
 					</span>
 					<span class="shrink-0 text-xs text-muted">{g.videos.length}</span>
 				</a>
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+				<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 					{#each g.videos as v (v.id)}
 						<VideoCard
 							id={v.id}
 							hasThumb={v.has_thumb}
 							durationMs={v.duration_ms}
 							title={v.athlete_name}
-							subtitle={v.run_label}
+							run={runInfo(v)}
 							highlight={v.is_mine}
 						/>
 					{/each}
@@ -157,14 +163,15 @@
 					{g.label}
 					<span class="text-xs font-normal text-muted">{g.videos.length}</span>
 				</h2>
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+				<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 					{#each g.videos as v (v.id)}
 						<VideoCard
 							id={v.id}
 							hasThumb={v.has_thumb}
 							durationMs={v.duration_ms}
-							title="{labelShortDate(v.event_date)} · {v.event_label}"
-							subtitle={v.run_label}
+							title={labelShortDate(v.event_date)}
+							meta={v.event_label}
+							run={runInfo(v)}
 						/>
 					{/each}
 				</div>

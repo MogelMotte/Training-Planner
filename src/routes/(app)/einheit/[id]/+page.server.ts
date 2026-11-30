@@ -77,6 +77,7 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		run_number: v.run_number,
 		run_status: v.run_status,
 		run_time_ms: v.run_time_ms,
+		run_reaction_ms: v.run_reaction_ms,
 		run_label: runLabelLong(v.run_number, v.run_status, v.run_time_ms, v.run_reaction_ms)
 	}));
 

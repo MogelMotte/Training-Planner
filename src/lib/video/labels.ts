@@ -47,3 +47,26 @@ export function videoFileName(v: {
 	} else parts.push(v.id.slice(0, 6));
 	return `${parts.join('_')}.mp4`;
 }
+
+export interface RunInfo {
+	number: number;
+	status: string | null;
+	timeMs: number | null;
+	reactionMs: number | null;
+}
+
+/** Run-Daten eines Videos für die Anzeige (null = ohne Run). */
+export function runInfo(v: {
+	run_number: number | null;
+	run_status: string | null;
+	run_time_ms: number | null;
+	run_reaction_ms: number | null;
+}): RunInfo | null {
+	if (v.run_number === null) return null;
+	return {
+		number: v.run_number,
+		status: v.run_status,
+		timeMs: v.run_time_ms,
+		reactionMs: v.run_reaction_ms
+	};
+}

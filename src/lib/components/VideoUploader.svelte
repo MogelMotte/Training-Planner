@@ -4,7 +4,9 @@
 	import { onDestroy } from 'svelte';
 	import { formatMs } from '#lib/runs.ts';
 	import { formatBytes, MAX_VIDEO_BYTES } from '#lib/video/limits.ts';
+	import type { Trim } from '#lib/video/process.ts';
 	import FormError from './FormError.svelte';
+	import VideoTrimmer from './VideoTrimmer.svelte';
 
 	let {
 		eventId,
@@ -55,10 +57,20 @@
 		if (busy) e.preventDefault();
 	}
 
-	async function onFile(e: Event) {
+	// Ausgewählte Datei wartet aufs Zuschneiden
+	let pending = $state<File | null>(null);
+
+	function onFile(e: Event) {
 		const file = (e.currentTarget as HTMLInputElement).files?.[0];
 		(e.currentTarget as HTMLInputElement).value = '';
 		if (!file) return;
+		error = '';
+		phase = 'idle';
+		pending = file;
+	}
+
+	async function process(file: File, trim: Trim | null) {
+		pending = null;
 		error = '';
 		info = '';
 		progress = 0;
@@ -77,9 +89,10 @@
 					phase = stage;
 					progress = p;
 				},
-				signal
+				signal,
+				trim
 			);
-			info = `${prepared.width}×${prepared.height} · ${Math.round(prepared.fps)} FPS · ${formatBytes(prepared.blob.size)}${prepared.transcoded ? ' (optimiert)' : ''}`;
+			info = `${prepared.width}×${prepared.height} · ${Math.round(prepared.fps)} FPS · ${formatBytes(prepared.blob.size)}${trim ? ' · zugeschnitten' : prepared.transcoded ? ' (optimiert)' : ''}`;
 			phase = 'upload';
 			progress = 0;
 			await uploadVideo(
@@ -166,7 +179,15 @@
 		aria-label="Video auswählen"
 	/>
 
-	{#if busy}
+	{#if pending}
+		{#key pending}
+			<VideoTrimmer
+				file={pending}
+				onconfirm={(trim: Trim | null) => pending && void process(pending, trim)}
+				oncancel={() => (pending = null)}
+			/>
+		{/key}
+	{:else if busy}
 		<div class="flex flex-col gap-2 rounded-xl bg-surface-2 p-3" role="status" aria-live="polite">
 			<div class="flex items-center justify-between gap-2 text-sm font-semibold">
 				<span>{label}</span>
@@ -205,7 +226,8 @@
 			<Upload class="size-5" /> Video auswählen
 		</button>
 		<p class="text-xs text-muted">
-			Wird auf deinem Gerät auf max. Full HD (1080p) und 60 FPS optimiert. Höchstens
+			Danach kannst du es zuschneiden. Wird auf deinem Gerät auf max. Full HD (1080p) und 60 FPS
+			optimiert. Höchstens
 			{MAX_VIDEO_BYTES / 1024 / 1024} MB.
 		</p>
 	{/if}

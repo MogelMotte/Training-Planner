@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { MapPin, Users } from '@lucide/svelte';
 	import { eventTime, type CalendarEvent } from '#lib/calendar.ts';
-	import { CATEGORIES } from '#lib/categories.ts';
+	import { eventStyle } from '#lib/categories.ts';
+	import { labelDayMonth } from '#lib/dates.ts';
 
 	let {
 		event,
@@ -9,11 +10,20 @@
 		highlightId
 	}: { event: CalendarEvent; compact?: boolean; highlightId?: string } = $props();
 
-	const cat = $derived(event.category ? CATEGORIES[event.category] : null);
-	const color = $derived(cat?.color ?? '#94a3b8');
-	const Icon = $derived(cat?.icon);
-	const time = $derived(eventTime(event));
-	const label = $derived(event.title || cat?.label || 'Eintrag');
+	const style = $derived(eventStyle(event));
+	const color = $derived(style.color);
+	const Icon = $derived(style.icon);
+	const isAbsence = $derived(event.type === 'absence');
+	const time = $derived(
+		event.end_date !== event.date
+			? `${labelDayMonth(event.date)} – ${labelDayMonth(event.end_date)}`
+			: eventTime(event)
+	);
+	const label = $derived(
+		isAbsence
+			? `${style.label}: ${event.athletes.map((a) => a.name).join(', ')}`
+			: event.title || style.label
+	);
 	const who = $derived(
 		event.all
 			? 'Alle'
@@ -31,6 +41,9 @@
 
 <a
 	href="/einheit/{event.id}"
+	style={isAbsence
+		? `background-image: repeating-linear-gradient(135deg, color-mix(in srgb, ${color} 16%, transparent) 0 8px, transparent 8px 16px); border-color: color-mix(in srgb, ${color} 55%, transparent)`
+		: ''}
 	class="group relative flex gap-3 overflow-hidden rounded-xl border border-border bg-surface pr-3 transition hover:border-muted active:scale-[0.99] {compact
 		? 'py-2 pl-3'
 		: 'py-3 pl-4'}"
@@ -43,7 +56,8 @@
 			{#if isMine}<span class="size-2 shrink-0 rounded-full bg-accent" title="Für dich"></span>{/if}
 		</div>
 		<p class="time mt-0.5 text-sm text-muted">{time}</p>
-		{#if !compact}
+		{#if isAbsence && event.title}<p class="truncate text-xs text-muted">{event.title}</p>{/if}
+		{#if !compact && !isAbsence}
 			<div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
 				{#if event.location}
 					<span class="flex items-center gap-1"><MapPin class="size-3.5" />{event.location}</span>

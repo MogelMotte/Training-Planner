@@ -53,20 +53,15 @@ export function parseTrainingForm(form: FormData): TrainingInput {
 	};
 }
 
-/** Auswahlmöglichkeiten für das Formular: Gruppen (mit Athlet:innen), verbundene Athlet:innen, Übungen. */
-export async function trainingFormOptions(
-	db: D1Database,
-	coach: User,
-	usedExerciseIds: string[] = []
-) {
+/** Für wen kann der Coach Einträge anlegen? Gruppen (mit Athlet:innen) und verbundene Athlet:innen. */
+export async function audienceOptions(db: D1Database, coach: User) {
 	const groups = (await listMyGroups(db, coach.id)).filter((g) => g.my_role === 'coach');
-	const [members, connected, exercises] = await Promise.all([
+	const [members, connected] = await Promise.all([
 		athletesOfGroups(
 			db,
 			groups.map((g) => g.id)
 		),
-		listConnectedAthletes(db, coach.id),
-		listExercises(db, coach.id, usedExerciseIds)
+		listConnectedAthletes(db, coach.id)
 	]);
 	return {
 		groups: groups.map((g) => ({
@@ -74,7 +69,19 @@ export async function trainingFormOptions(
 			name: g.name,
 			athletes: (members.get(g.id) ?? []).map((a) => ({ id: a.id, label: `${a.name}#${a.tag}` }))
 		})),
-		connected: connected.map((a) => ({ id: a.id, label: `${a.name}#${a.tag}` })),
-		exercises
+		connected: connected.map((a) => ({ id: a.id, label: `${a.name}#${a.tag}` }))
 	};
+}
+
+/** Auswahlmöglichkeiten für das Trainingsformular: Zielgruppen und Übungen. */
+export async function trainingFormOptions(
+	db: D1Database,
+	coach: User,
+	usedExerciseIds: string[] = []
+) {
+	const [audience, exercises] = await Promise.all([
+		audienceOptions(db, coach),
+		listExercises(db, coach.id, usedExerciseIds)
+	]);
+	return { ...audience, exercises };
 }

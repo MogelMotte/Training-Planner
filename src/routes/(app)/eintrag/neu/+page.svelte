@@ -1,35 +1,67 @@
 <script lang="ts">
-	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { Layers } from '@lucide/svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import TrainingForm from '#lib/components/TrainingForm.svelte';
-	import { Users } from '@lucide/svelte';
+	import { CATEGORIES, ENTRY_TYPES, ENTRY_TYPE_KEYS } from '#lib/categories.ts';
 	import type { PageProps } from './$types';
 
-	let { data, form }: PageProps = $props();
+	let { data }: PageProps = $props();
+
+	const isCoach = $derived(data.role === 'coach');
+	const q = $derived(`?datum=${data.date}`);
+	const types = $derived(ENTRY_TYPE_KEYS.filter((k) => k !== 'absence' || !isCoach));
+	const TrainingIcon = CATEGORIES.wand.icon;
 </script>
 
-<svelte:head><title>Neues Training · Speed Planner</title></svelte:head>
+<svelte:head><title>Neuer Eintrag · Speed Planner</title></svelte:head>
 
-<PageHeader title={data.isCopy ? 'Training duplizieren' : 'Neues Training'} />
+<PageHeader title="Neuer Eintrag" />
 
-<div class="mx-auto max-w-2xl px-4 py-4 md:px-8">
-	{#if !data.groups.length && !data.connected.length}
-		<EmptyState
-			icon={Users}
-			title="Noch keine Athlet:innen"
-			text="Lade zuerst Athlet:innen ein oder erstell eine Gruppe – dann kannst du Trainings planen."
+<div class="mx-auto grid max-w-2xl grid-cols-2 gap-3 px-4 py-4 md:px-8">
+	{#if isCoach}
+		<a
+			href="/eintrag/neu/training{q}"
+			class="col-span-2 flex items-center gap-4 card p-4 transition hover:border-accent"
 		>
-			<a href="/team" class="btn-primary">Zum Team</a>
-		</EmptyState>
-	{:else}
-		<TrainingForm
-			mode="create"
-			values={data.values}
-			groups={data.groups}
-			connected={data.connected}
-			exercises={data.exercises}
-			error={form?.message}
-			cancelHref="/kalender?datum={data.values.date}"
-		/>
+			<span class="grid size-12 place-items-center rounded-xl bg-accent/15 text-accent">
+				<TrainingIcon class="size-6" />
+			</span>
+			<span>
+				<span class="block font-bold">Training</span>
+				<span class="text-sm text-muted">Kraft, Ausdauer oder Wand</span>
+			</span>
+		</a>
+	{/if}
+	{#each types as key (key)}
+		{@const t = ENTRY_TYPES[key]}
+		{@const Icon = t.icon}
+		<a
+			href="/eintrag/neu/{t.slug}{q}"
+			class="flex flex-col items-start gap-3 card p-4 transition hover:border-muted {key ===
+			'absence'
+				? 'col-span-2'
+				: ''}"
+		>
+			<span
+				class="grid size-11 place-items-center rounded-xl"
+				style="color: {t.color}; background-color: color-mix(in srgb, {t.color} 15%, transparent)"
+			>
+				<Icon class="size-6" />
+			</span>
+			<span class="font-bold">{key === 'absence' ? 'Verletzt oder krank melden' : t.label}</span>
+		</a>
+	{/each}
+	{#if isCoach}
+		<a
+			href="/phase/neu{q}"
+			class="col-span-2 flex items-center gap-4 card p-4 transition hover:border-muted"
+		>
+			<span class="grid size-11 place-items-center rounded-xl bg-surface-2 text-text">
+				<Layers class="size-6" />
+			</span>
+			<span>
+				<span class="block font-bold">Trainingsphase</span>
+				<span class="text-sm text-muted">Hypertrophie, Maximalkraft, … über einen Zeitraum</span>
+			</span>
+		</a>
 	{/if}
 </div>

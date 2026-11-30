@@ -8,7 +8,8 @@ export type NotificationType =
 	| 'connection_removed'
 	| 'group_added'
 	| 'group_removed'
-	| 'password_reset_created';
+	| 'password_reset_created'
+	| 'absence_reported';
 
 export interface Notification {
 	id: string;
@@ -86,6 +87,15 @@ export function notificationText(n: { type: string; data: Record<string, string>
 			return `Du wurdest aus der Gruppe „${n.data.group}“ entfernt.`;
 		case 'password_reset_created':
 			return `${who} hat einen Link zum Zurücksetzen deines Passworts erstellt.`;
+		case 'absence_reported': {
+			const kind = n.data.kind === 'sick' ? 'krank' : 'verletzt';
+			const fmt = (d?: string) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : '');
+			const range =
+				n.data.start === n.data.end
+					? `am ${fmt(n.data.start)}`
+					: `vom ${fmt(n.data.start)} bis ${fmt(n.data.end)}`;
+			return `${who} hat sich ${range} ${kind} gemeldet.`;
+		}
 		default:
 			return 'Neue Benachrichtigung';
 	}

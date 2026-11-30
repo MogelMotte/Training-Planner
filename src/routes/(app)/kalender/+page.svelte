@@ -5,8 +5,8 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import EventCard from '#lib/components/EventCard.svelte';
 	import Fab from '#lib/components/Fab.svelte';
-	import type { CalendarEvent } from '#lib/calendar.ts';
-	import { CATEGORIES } from '#lib/categories.ts';
+	import type { CalendarEvent, CalendarPhase } from '#lib/calendar.ts';
+	import { CATEGORIES, ENTRY_TYPES, eventStyle, isPhaseType, PHASES } from '#lib/categories.ts';
 	import {
 		addDays,
 		addMonths,
@@ -16,6 +16,7 @@
 		labelFullDate,
 		labelMonthYear,
 		labelWeekdayShort,
+		weekdayIndex,
 		rangeDays,
 		type ISODate
 	} from '#lib/dates.ts';
@@ -77,6 +78,22 @@
 		}
 		return map;
 	});
+	const phasesByDay = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- wird in $derived neu erzeugt
+		const map = new Map<ISODate, CalendarPhase[]>();
+		for (const p of data.phases as CalendarPhase[]) {
+			for (const d of rangeDays(
+				p.start_date > data.from ? p.start_date : data.from,
+				p.end_date < data.to ? p.end_date : data.to
+			)) {
+				map.set(d, [...(map.get(d) ?? []), p]);
+			}
+		}
+		return map;
+	});
+	const phaseColor = (p: CalendarPhase) => (isPhaseType(p.type) ? PHASES[p.type].color : '#94a3b8');
+	const phaseLabel = (p: CalendarPhase) => (isPhaseType(p.type) ? PHASES[p.type].label : p.type);
+	const phaseWho = (p: CalendarPhase) => (p.all ? '' : p.athletes.map((a) => a.name).join(', '));
 	const currentMonth = $derived(data.date.slice(0, 7));
 	const me = $derived(data.user.role === 'athlete' ? data.user.id : undefined);
 
@@ -182,15 +199,13 @@
 </header>
 
 <div class="mx-auto max-w-6xl px-4 py-4 md:px-8">
-	{#if !data.groups.length && !data.events.length}
+	{#if data.isCoach && !data.groups.length && !data.events.length}
 		<EmptyState
 			icon={CalendarDays}
 			title="Noch keine Gruppe"
-			text={data.canCreate
-				? 'Erstell unter Team eine Gruppe und lade Athlet:innen ein – dann kannst du Trainings planen.'
-				: 'Sobald dich ein Coach in eine Gruppe aufnimmt, siehst du hier die Trainings.'}
+			text="Erstell unter Team eine Gruppe und lade Athlet:innen ein – dann kannst du Trainings planen."
 		>
-			{#if data.canCreate}<a href="/team" class="btn-primary">Zum Team</a>{/if}
+			<a href="/team" class="btn-primary">Zum Team</a>
 		</EmptyState>
 	{:else if data.view === 'monat'}
 		<!-- Monatsansicht -->
@@ -202,15 +217,26 @@
 			{/each}
 			{#each days as d (d)}
 				{@const list = eventsByDay.get(d) ?? []}
+				{@const ph = phasesByDay.get(d) ?? []}
 				<a
 					href={href({ ansicht: 'tag', datum: d })}
-					class="flex min-h-16 flex-col gap-1 bg-surface p-1 transition hover:bg-surface-2 md:min-h-28 md:p-2 {d.slice(
+					style={ph.length
+						? `background-image: linear-gradient(color-mix(in srgb, ${phaseColor(ph[0])} 12%, transparent), color-mix(in srgb, ${phaseColor(ph[0])} 12%, transparent))`
+						: ''}
+					class="relative flex min-h-16 flex-col gap-1 bg-surface p-1 transition hover:bg-surface-2 md:min-h-28 md:p-2 {d.slice(
 						0,
 						7
 					) !== currentMonth
 						? 'opacity-45'
 						: ''}"
 				>
+					{#if ph.length}
+						<span class="absolute inset-x-0 top-0 flex h-1 gap-px">
+							{#each ph as p (p.id)}
+								<span class="flex-1" style="background-color: {phaseColor(p)}"></span>
+							{/each}
+						</span>
+					{/if}
 					<span
 						class="time grid size-6 place-items-center rounded-full text-xs font-semibold {d ===
 						data.today
@@ -222,21 +248,25 @@
 					<!-- Handy: Punkte, Laptop: Kurztitel -->
 					<div class="flex flex-wrap gap-0.5 md:hidden">
 						{#each list.slice(0, 4) as e (e.id)}
-							<span
-								class="size-2 rounded-full"
-								style="background-color: {e.category ? CATEGORIES[e.category].color : '#94a3b8'}"
+							<span class="size-2 rounded-full" style="background-color: {eventStyle(e).color}"
 							></span>
 						{/each}
 					</div>
 					<div class="hidden flex-col gap-0.5 md:flex">
 						{#each list.slice(0, 3) as e (e.id)}
-							{@const color = e.category ? CATEGORIES[e.category].color : '#94a3b8'}
+							{@const st = eventStyle(e)}
 							<span
 								class="truncate rounded px-1.5 py-0.5 text-[11px] font-medium"
-								style="background-color: color-mix(in srgb, {color} 22%, transparent)"
+								style="background-color: color-mix(in srgb, {st.color} 22%, transparent)"
 							>
-								{e.start_time ?? ''}
-								{e.title || (e.category ? CATEGORIES[e.category].label : '')}
+								{e.type === 'absence'
+									? `${st.label}: ${e.athletes.map((a) => a.name).join(', ')}`
+									: `${e.start_time ?? ''} ${e.title || st.label}`}
+							</span>
+						{/each}
+						{#each ph.filter((p) => p.start_date === d || weekdayIndex(d) === 0) as p (p.id)}
+							<span class="truncate text-[10px] font-semibold" style="color: {phaseColor(p)}">
+								▍{phaseLabel(p)}
 							</span>
 						{/each}
 						{#if list.length > 3}<span class="text-[11px] text-muted">
@@ -266,8 +296,21 @@
 						>
 							{dayOfMonth(d)}
 						</span>
-						{#if list.length === 0}<span class="font-normal text-muted/60 lg:hidden">–</span>{/if}
+						{#if list.length === 0 && !(phasesByDay.get(d) ?? []).length}
+							<span class="font-normal text-muted/60 lg:hidden">–</span>
+						{/if}
 					</a>
+					{#each phasesByDay.get(d) ?? [] as p (p.id)}
+						<a
+							href="/phase/{p.id}"
+							class="flex items-center gap-2 truncate rounded-lg px-2 py-1 text-xs font-semibold"
+							style="background-color: color-mix(in srgb, {phaseColor(p)} 20%, transparent)"
+						>
+							<span class="size-2 shrink-0 rounded-full" style="background-color: {phaseColor(p)}"
+							></span>
+							<span class="truncate">{phaseLabel(p)}{phaseWho(p) ? ` · ${phaseWho(p)}` : ''}</span>
+						</a>
+					{/each}
 					{#each list as e (e.id)}
 						<EventCard event={e} compact={false} highlightId={me} />
 					{/each}
@@ -277,6 +320,16 @@
 	{:else}
 		<!-- Tagesansicht -->
 		{@const list = eventsByDay.get(data.date) ?? []}
+		{#each phasesByDay.get(data.date) ?? [] as p (p.id)}
+			<a
+				href="/phase/{p.id}"
+				class="mb-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
+				style="background-color: color-mix(in srgb, {phaseColor(p)} 20%, transparent)"
+			>
+				<span class="size-2.5 rounded-full" style="background-color: {phaseColor(p)}"></span>
+				Phase: {phaseLabel(p)}{phaseWho(p) ? ` · ${phaseWho(p)}` : ''}
+			</a>
+		{/each}
 		{#if list.length}
 			<div class="flex flex-col gap-3">
 				{#each list as e (e.id)}<EventCard event={e} highlightId={me} />{/each}
@@ -288,7 +341,7 @@
 				text="An diesem Tag gibt es (noch) keine Einträge."
 			>
 				{#if data.canCreate}
-					<a href="/eintrag/neu?datum={data.date}" class="btn-primary">Training anlegen</a>
+					<a href="/eintrag/neu?datum={data.date}" class="btn-primary">Eintrag anlegen</a>
 				{/if}
 			</EmptyState>
 		{/if}
@@ -296,17 +349,27 @@
 
 	<!-- Legende -->
 	<div class="mt-6 flex flex-wrap gap-3 text-xs text-muted">
-		{#each Object.values(CATEGORIES) as c (c.label)}
+		{#each [...Object.values(CATEGORIES), ...Object.values(ENTRY_TYPES)] as c (c.label)}
 			<span class="flex items-center gap-1.5">
 				<span class="size-2.5 rounded-full" style="background-color: {c.color}"></span>{c.label}
 			</span>
 		{/each}
 	</div>
+	{#if data.phases.length}
+		<div class="mt-2 flex flex-wrap gap-3 text-xs text-muted">
+			<span>Phasen:</span>
+			{#each Object.values(PHASES) as p (p.label)}
+				<span class="flex items-center gap-1.5">
+					<span class="h-2.5 w-4 rounded-sm" style="background-color: {p.color}"></span>{p.label}
+				</span>
+			{/each}
+		</div>
+	{/if}
 </div>
 
 {#if data.canCreate}
 	<Fab
 		href="/eintrag/neu?datum={data.view === 'monat' ? data.today : data.date}"
-		label="Neues Training"
+		label="Neuer Eintrag"
 	/>
 {/if}

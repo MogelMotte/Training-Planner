@@ -14,6 +14,19 @@ export interface CalendarEvent {
 	group_name: string | null;
 	all: boolean;
 	athletes: { id: string; name: string }[];
+	absence_kind?: string | null;
+	visibility?: string;
+}
+
+/** Eine Trainingsphase, wie sie der Kalender anzeigt. */
+export interface CalendarPhase {
+	id: string;
+	type: string;
+	start_date: string;
+	end_date: string;
+	group_name: string | null;
+	all: boolean;
+	athletes: { id: string; name: string }[];
 }
 
 export const eventTime = (e: Pick<CalendarEvent, 'start_time' | 'end_time'>) =>

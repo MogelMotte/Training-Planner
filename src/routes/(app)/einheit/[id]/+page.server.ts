@@ -70,6 +70,8 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 			group_id: ev.group_id,
 			group_name: ev.group_name,
 			all,
+			visibility: ev.visibility,
+			absence_kind: ev.absence_kind,
 			updated_at: ev.updated_at
 		},
 		athletes: athletes.map((a) => ({ id: a.id, name: a.name, tag: a.tag })),

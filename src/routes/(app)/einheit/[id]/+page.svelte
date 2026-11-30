@@ -1,22 +1,34 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { ArrowLeft, Clock, Copy, MapPin, Pencil, Trash2, Users, Video } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		Clock,
+		Copy,
+		Lock,
+		MapPin,
+		Pencil,
+		Trash2,
+		Users,
+		Video
+	} from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RunsTab from '#lib/components/RunsTab.svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import { eventTime } from '#lib/calendar.ts';
-	import { CATEGORIES } from '#lib/categories.ts';
-	import { labelFullDate } from '#lib/dates.ts';
+	import { eventStyle } from '#lib/categories.ts';
+	import { labelFullDate, labelShortDate } from '#lib/dates.ts';
 	import { formatRest } from '#lib/training.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const ev = $derived(data.event);
-	const cat = $derived(ev.category ? CATEGORIES[ev.category] : null);
-	const color = $derived(cat?.color ?? '#94a3b8');
-	const Icon = $derived(cat?.icon);
+	const style = $derived(eventStyle(ev));
+	const color = $derived(style.color);
+	const Icon = $derived(style.icon);
+	const isTraining = $derived(ev.type === 'training');
+	const heading = $derived(ev.title || style.label);
 
 	const tabs = $derived([
 		{ key: 'plan', label: 'Plan' },
@@ -30,11 +42,11 @@
 	);
 
 	const confirmDelete = (e: SubmitEvent) => {
-		if (!confirm('Diese Einheit wirklich löschen?')) e.preventDefault();
+		if (!confirm('Diesen Eintrag wirklich löschen?')) e.preventDefault();
 	};
 </script>
 
-<svelte:head><title>{ev.title || cat?.label || 'Einheit'} · Speed Planner</title></svelte:head>
+<svelte:head><title>{heading} · Speed Planner</title></svelte:head>
 
 <header
 	class="sticky top-0 z-20 border-b border-border bg-bg/95 pt-safe backdrop-blur md:static md:border-0 md:bg-transparent"
@@ -49,9 +61,15 @@
 		</a>
 		<div class="min-w-0 flex-1"></div>
 		{#if data.canEdit}
-			<a href="/eintrag/neu?von={ev.id}" class="btn-ghost min-h-10 px-3" title="Duplizieren">
-				<Copy class="size-5" /><span class="sr-only md:not-sr-only">Duplizieren</span>
-			</a>
+			{#if isTraining}
+				<a
+					href="/eintrag/neu/training?von={ev.id}"
+					class="btn-ghost min-h-10 px-3"
+					title="Duplizieren"
+				>
+					<Copy class="size-5" /><span class="sr-only md:not-sr-only">Duplizieren</span>
+				</a>
+			{/if}
 			<a href="/einheit/{ev.id}/bearbeiten" class="btn-ghost min-h-10 px-3" title="Bearbeiten">
 				<Pencil class="size-5" /><span class="sr-only md:not-sr-only">Bearbeiten</span>
 			</a>
@@ -71,23 +89,32 @@
 	<section class="relative overflow-hidden rounded-2xl border border-border bg-surface p-4 pl-6">
 		<span class="absolute inset-y-0 left-0 w-2" style="background-color: {color}"></span>
 		<div class="mb-2 flex flex-wrap items-center gap-2">
-			{#if cat && Icon}
+			{#if Icon}
 				<span
 					class="flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
 					style="color: {color}; background-color: color-mix(in srgb, {color} 15%, transparent)"
 				>
 					<Icon class="size-3.5" />
-					{cat.label}
+					{style.label}
+				</span>
+			{/if}
+			{#if ev.visibility === 'private'}
+				<span class="flex items-center gap-1 text-xs text-muted">
+					<Lock class="size-3.5" /> Nur für die Person und ihre Coaches
 				</span>
 			{/if}
 			{#if ev.group_name}<span class="text-xs text-muted">Gruppe „{ev.group_name}“</span>{/if}
 		</div>
-		<h1 class="text-2xl font-extrabold tracking-tight">{ev.title || cat?.label || 'Einheit'}</h1>
+		<h1 class="text-2xl font-extrabold tracking-tight">{heading}</h1>
 		<div class="mt-3 flex flex-col gap-1.5 text-sm">
 			<p class="flex flex-wrap items-center gap-x-2">
 				<Clock class="size-4 shrink-0 text-muted" />
-				<span>{labelFullDate(ev.date)}</span>
-				<span class="time text-muted">{eventTime(ev)}</span>
+				{#if ev.end_date !== ev.date}
+					<span>{labelShortDate(ev.date)} – {labelShortDate(ev.end_date)}</span>
+				{:else}
+					<span>{labelFullDate(ev.date)}</span>
+					<span class="time text-muted">{eventTime(ev)}</span>
+				{/if}
 			</p>
 			{#if ev.location}<p class="flex items-center gap-2">
 					<MapPin class="size-4 text-muted" />{ev.location}
@@ -100,73 +127,93 @@
 						{#if data.athletes.length}
 							<span class="text-muted">· {data.athletes.map((a) => a.name).join(', ')}</span>
 						{/if}
+					{:else if data.athletes.length}
+						{data.athletes.map((a) => a.name).join(', ')}
 					{:else}
-						{data.athletes.map((a) => a.name).join(', ') || '–'}
+						<span class="text-muted">Nur für dich</span>
 					{/if}
 				</span>
 			</p>
 		</div>
 	</section>
 
-	<!-- Reiter -->
-	<nav
-		class="grid gap-1 rounded-xl bg-surface-2 p-1"
-		style="grid-template-columns: repeat({tabs.length}, 1fr)"
-		aria-label="Reiter"
-	>
-		{#each tabs as t (t.key)}
-			<a
-				href="?reiter={t.key}"
-				data-sveltekit-replacestate
-				data-sveltekit-noscroll
-				aria-current={tab === t.key ? 'page' : undefined}
-				class="rounded-lg py-2 text-center text-sm font-semibold transition {tab === t.key
-					? 'bg-surface text-text shadow'
-					: 'text-muted'}"
-			>
-				{t.label}
-			</a>
-		{/each}
-	</nav>
-
-	{#if tab === 'plan'}
-		{#if data.exercises.length}
-			<section class="overflow-hidden card">
-				<h2 class="px-4 pt-4 font-bold">Übungen</h2>
-				<table class="mt-2 w-full text-sm">
-					<thead class="text-left text-xs text-muted">
-						<tr>
-							<th class="px-4 py-2 font-medium">Übung</th>
-							<th class="px-2 py-2 text-right font-medium">Sätze × Wdh.</th>
-							<th class="px-2 py-2 text-right font-medium">Pause</th>
-							<th class="px-4 py-2 text-right font-medium">kg</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each data.exercises as ex (ex.id)}
-							<tr class="border-t border-border">
-								<td class="px-4 py-3 font-semibold">{ex.name}</td>
-								<td class="time px-2 py-3 text-right">{ex.sets ?? '–'} × {ex.reps ?? '–'}</td>
-								<td class="time px-2 py-3 text-right text-muted">{formatRest(ex.rest_seconds)}</td>
-								<td class="time px-4 py-3 text-right">{ex.weight_kg ?? '–'}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</section>
-		{/if}
+	{#if !isTraining}
 		<section class="card p-4">
-			<h2 class="mb-2 font-bold">Trainingsplan</h2>
+			<h2 class="mb-2 font-bold">Notiz</h2>
 			{#if ev.plan}
 				<p class="leading-relaxed whitespace-pre-wrap">{ev.plan}</p>
 			{:else}
-				<p class="text-sm text-muted">Kein Plan eingetragen.</p>
+				<p class="text-sm text-muted">Keine Notiz.</p>
 			{/if}
 		</section>
-		{#if data.creator}<p class="text-center text-xs text-muted">Angelegt von {data.creator}</p>{/if}
-	{:else if tab === 'runs'}
-		<RunsTab runs={data.runs} writable={data.writable} {form} />
+		{#if data.creator}
+			<p class="text-center text-xs text-muted">Eingetragen von {data.creator}</p>
+		{/if}
 	{:else}
-		<EmptyState icon={Video} title="Videos" text="Der Video-Upload kommt in Phase 6." />
+		<!-- Reiter -->
+		<nav
+			class="grid gap-1 rounded-xl bg-surface-2 p-1"
+			style="grid-template-columns: repeat({tabs.length}, 1fr)"
+			aria-label="Reiter"
+		>
+			{#each tabs as t (t.key)}
+				<a
+					href="?reiter={t.key}"
+					data-sveltekit-replacestate
+					data-sveltekit-noscroll
+					aria-current={tab === t.key ? 'page' : undefined}
+					class="rounded-lg py-2 text-center text-sm font-semibold transition {tab === t.key
+						? 'bg-surface text-text shadow'
+						: 'text-muted'}"
+				>
+					{t.label}
+				</a>
+			{/each}
+		</nav>
+
+		{#if tab === 'plan'}
+			{#if data.exercises.length}
+				<section class="overflow-hidden card">
+					<h2 class="px-4 pt-4 font-bold">Übungen</h2>
+					<table class="mt-2 w-full text-sm">
+						<thead class="text-left text-xs text-muted">
+							<tr>
+								<th class="px-4 py-2 font-medium">Übung</th>
+								<th class="px-2 py-2 text-right font-medium">Sätze × Wdh.</th>
+								<th class="px-2 py-2 text-right font-medium">Pause</th>
+								<th class="px-4 py-2 text-right font-medium">kg</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each data.exercises as ex (ex.id)}
+								<tr class="border-t border-border">
+									<td class="px-4 py-3 font-semibold">{ex.name}</td>
+									<td class="time px-2 py-3 text-right">{ex.sets ?? '–'} × {ex.reps ?? '–'}</td>
+									<td class="time px-2 py-3 text-right text-muted">
+										{formatRest(ex.rest_seconds)}
+									</td>
+									<td class="time px-4 py-3 text-right">{ex.weight_kg ?? '–'}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</section>
+			{/if}
+			<section class="card p-4">
+				<h2 class="mb-2 font-bold">Trainingsplan</h2>
+				{#if ev.plan}
+					<p class="leading-relaxed whitespace-pre-wrap">{ev.plan}</p>
+				{:else}
+					<p class="text-sm text-muted">Kein Plan eingetragen.</p>
+				{/if}
+			</section>
+			{#if data.creator}<p class="text-center text-xs text-muted">
+					Angelegt von {data.creator}
+				</p>{/if}
+		{:else if tab === 'runs'}
+			<RunsTab runs={data.runs} writable={data.writable} {form} />
+		{:else}
+			<EmptyState icon={Video} title="Videos" text="Der Video-Upload kommt in Phase 6." />
+		{/if}
 	{/if}
 </div>

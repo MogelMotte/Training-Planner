@@ -33,6 +33,59 @@
 	let ratio = $state(9 / 16);
 	let dragging = $state<'start' | 'end' | 'head' | null>(null);
 
+	// Genaues Standbild beim Ziehen (direkt aus der Datei dekodiert – klappt auch auf dem iPhone,
+	// wo ein pausiertes <video> beim schnellen Springen oft hängen bleibt)
+	type Reader = NonNullable<
+		Awaited<ReturnType<typeof import('#lib/video/process.ts').frameReader>>
+	>;
+	let reader: Reader | null = null;
+	let canvas = $state<HTMLCanvasElement | null>(null);
+	let root = $state<HTMLDivElement | null>(null);
+	let showFrame = $state(false);
+	/** Welche Stelle gerade gezeigt wird (Anzeige oben im Bild) */
+	let marker = $state<'start' | 'end' | null>(null);
+	let frameBusy = false;
+	let frameWanted: number | null = null;
+	let seekWanted: number | null = null;
+
+	async function drawFrame(t: number) {
+		frameWanted = t;
+		if (frameBusy || !reader) return;
+		frameBusy = true;
+		try {
+			while (frameWanted !== null) {
+				const want = frameWanted;
+				frameWanted = null;
+				const frame = await reader.get(want);
+				if (frame && canvas) {
+					canvas.width = frame.width;
+					canvas.height = frame.height;
+					canvas.getContext('2d')?.drawImage(frame, 0, 0);
+					showFrame = true;
+				}
+			}
+		} catch {
+			// dann bleibt es beim normalen Video
+		} finally {
+			frameBusy = false;
+		}
+	}
+
+	/** Video springen lassen, aber nie mehrere Sprünge gleichzeitig (sonst hängt Safari). */
+	function seekVideo(t: number) {
+		if (!video) return;
+		if (video.seeking) seekWanted = t;
+		else video.currentTime = t;
+	}
+
+	function onSeeked() {
+		if (video && seekWanted !== null) {
+			const t = seekWanted;
+			seekWanted = null;
+			video.currentTime = t;
+		}
+	}
+
 	const pct = (t: number) => (duration ? (t / duration) * 100 : 0);
 	const length = $derived(Math.max(0, end - start));
 	const changed = $derived(duration > 0 && (start > 0.05 || end < duration - 0.05));
@@ -64,14 +117,17 @@
 			video.pause();
 		} else {
 			if (video.currentTime < start || video.currentTime >= end - 0.05) video.currentTime = start;
+			showFrame = false;
+			marker = null;
 			void video.play();
 		}
 	}
 
 	function seek(t: number) {
-		if (!video) return;
-		video.currentTime = Math.min(Math.max(t, 0), duration);
-		current = video.currentTime;
+		const clamped = Math.min(Math.max(t, 0), duration);
+		current = clamped;
+		seekVideo(clamped);
+		void drawFrame(clamped);
 	}
 
 	function timeAt(clientX: number) {
@@ -82,11 +138,13 @@
 
 	function setStart(t: number) {
 		start = Math.min(Math.max(0, t), end - MIN_LENGTH);
+		marker = 'start';
 		seek(start);
 	}
 
 	function setEnd(t: number) {
 		end = Math.max(Math.min(duration, t), start + MIN_LENGTH);
+		marker = 'end';
 		seek(end);
 	}
 
@@ -103,7 +161,10 @@
 		const t = timeAt(e.clientX);
 		if (dragging === 'start') setStart(t);
 		else if (dragging === 'end') setEnd(t);
-		else seek(Math.min(Math.max(t, start), end));
+		else {
+			marker = null;
+			seek(Math.min(Math.max(t, start), end));
+		}
 	}
 
 	function up() {
@@ -113,6 +174,7 @@
 	function trackDown(e: PointerEvent) {
 		// Tippen auf die Leiste springt dorthin (innerhalb der Auswahl)
 		video?.pause();
+		marker = null;
 		seek(Math.min(Math.max(timeAt(e.clientX), start), end));
 	}
 
@@ -127,21 +189,26 @@
 	function reset() {
 		start = 0;
 		end = duration;
+		marker = null;
 		seek(0);
 	}
 
 	onMount(async () => {
-		const { filmstrip } = await import('#lib/video/process.ts');
+		// Vorschau und Leiste gemeinsam ins Bild holen
+		root?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		const { filmstrip, frameReader } = await import('#lib/video/process.ts');
+		reader = await frameReader(file);
 		frames = await filmstrip(file, 10);
 	});
 
 	onDestroy(() => {
+		reader?.dispose();
 		URL.revokeObjectURL(url);
 		for (const f of frames) URL.revokeObjectURL(f);
 	});
 </script>
 
-<div class="flex flex-col gap-3">
+<div class="flex scroll-mt-20 flex-col gap-3" bind:this={root}>
 	<div class="flex items-center justify-between gap-2">
 		<h3 class="flex items-center gap-2 font-bold"><Scissors class="size-4" /> Zuschneiden</h3>
 		{#if changed}
@@ -157,16 +224,32 @@
 		<video
 			bind:this={video}
 			src={url}
-			class="mx-auto block max-h-[50dvh]"
-			style="aspect-ratio: {ratio}; width: min(100%, calc(50dvh * {ratio}));"
+			class="mx-auto block max-h-[42dvh]"
+			style="aspect-ratio: {ratio}; width: min(100%, calc(42dvh * {ratio}));"
 			playsinline
 			preload="auto"
 			onloadedmetadata={onMeta}
 			ontimeupdate={onTime}
+			onseeked={onSeeked}
 			onplay={() => (playing = true)}
 			onpause={() => (playing = false)}
 			onclick={togglePlay}
 		></video>
+		<!-- Standbild an der Griffposition -->
+		<canvas
+			bind:this={canvas}
+			class="pointer-events-none absolute inset-0 size-full object-contain {showFrame
+				? ''
+				: 'invisible'}"
+		></canvas>
+		{#if marker}
+			<span
+				class="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-contrast shadow-lg"
+			>
+				{marker === 'start' ? 'Anfang' : 'Ende'}
+				<span class="time font-semibold">{fmt(marker === 'start' ? start : end)}</span>
+			</span>
+		{/if}
 		<button
 			type="button"
 			class="absolute bottom-3 left-3 grid size-11 place-items-center rounded-full bg-white/90 text-black shadow-lg"

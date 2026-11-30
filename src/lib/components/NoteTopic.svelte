@@ -6,8 +6,9 @@
 
 	interface Note {
 		id: string;
-		coach_id: string;
-		coach_name: string;
+		athlete_id: string;
+		author_id: string;
+		author_name: string;
 		date: string;
 		text: string;
 	}
@@ -19,6 +20,7 @@
 		notes,
 		canWrite,
 		me,
+		isAthlete = false,
 		form
 	}: {
 		area: 'wand' | 'kraft';
@@ -27,6 +29,7 @@
 		notes: Note[];
 		canWrite: boolean;
 		me: string;
+		isAthlete?: boolean;
 		form: { action?: string; message?: string; topic?: string; id?: string } | null | undefined;
 	} = $props();
 
@@ -81,8 +84,15 @@
 	{:else}
 		<p class="leading-relaxed whitespace-pre-wrap {prominent ? '' : 'text-sm'}">{n.text}</p>
 		<div class="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
-			<span>{labelShortDate(n.date)} · {n.coach_name}</span>
-			{#if canWrite && n.coach_id === me}
+			<span class="flex items-center gap-1.5">
+				{labelShortDate(n.date)} · {n.author_id === me ? 'Du' : n.author_name}
+				{#if n.author_id === n.athlete_id}
+					<span class="rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-text">
+						Athlet:in
+					</span>
+				{/if}
+			</span>
+			{#if canWrite && n.author_id === me}
 				<span class="flex gap-1">
 					<button
 						type="button"
@@ -140,7 +150,9 @@
 				class="input min-h-24 bg-surface py-2"
 				name="text"
 				maxlength="2000"
-				placeholder="Feedback zu {label} …"
+				placeholder={isAthlete
+					? `Wie hat sich ${label} angefühlt? Was hast du gemerkt?`
+					: `Feedback zu ${label} …`}
 				required></textarea>
 			<label class="flex items-center gap-2 text-sm text-muted">
 				Datum
@@ -164,7 +176,13 @@
 	{/if}
 
 	{#if latest}
-		<div class="border-l-2 border-accent pl-3">{@render noteBody(latest, true)}</div>
+		<div
+			class="border-l-2 pl-3 {latest.author_id === latest.athlete_id
+				? 'border-muted'
+				: 'border-accent'}"
+		>
+			{@render noteBody(latest, true)}
+		</div>
 		{#if older.length}
 			<button
 				type="button"

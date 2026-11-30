@@ -1,4 +1,4 @@
-/** Themen der Coach-Notizen (geteilt zwischen Client und Server). */
+/** Themen der Notizen (geteilt zwischen Client und Server). */
 import { WALL_PARTS, type WallPart } from './runs.ts';
 
 export type NoteArea = 'wand' | 'kraft';
@@ -19,16 +19,32 @@ export const KRAFT_TOPICS: Record<KraftTopic, string> = {
 
 export const WALL_TOPICS: Record<WallPart, string> = WALL_PARTS;
 
+/** Eigene Übungen werden als „custom:<Name>“ gespeichert. */
+export const CUSTOM_PREFIX = 'custom:';
+
+export function customExerciseKey(rawName: string): string | null {
+	const name = rawName.trim().replace(/\s+/g, ' ');
+	if (name.length < 2 || name.length > 40) return null;
+	return CUSTOM_PREFIX + name;
+}
+
+export const isCustomExercise = (key: string) =>
+	key.startsWith(CUSTOM_PREFIX) && customExerciseKey(key.slice(CUSTOM_PREFIX.length)) === key;
+
 export const isStrengthExercise = (v: string): v is StrengthExercise => v in STRENGTH_EXERCISES;
+
+/** Übungen, für die es Kraftwerte (1RM, Arbeitssätze) gibt. */
+export const hasStrengthValues = (key: string) => isStrengthExercise(key) || isCustomExercise(key);
 
 export function isValidTopic(area: string, topic: string) {
 	if (area === 'wand') return topic in WALL_TOPICS;
-	if (area === 'kraft') return topic in KRAFT_TOPICS;
+	if (area === 'kraft') return topic in KRAFT_TOPICS || isCustomExercise(topic);
 	return false;
 }
 
 export function topicLabel(area: string, topic: string) {
 	if (area === 'wand') return WALL_TOPICS[topic as WallPart] ?? topic;
+	if (topic.startsWith(CUSTOM_PREFIX)) return topic.slice(CUSTOM_PREFIX.length);
 	return KRAFT_TOPICS[topic as KraftTopic] ?? topic;
 }
 

@@ -1,14 +1,38 @@
 import type { Handle } from '@sveltejs/kit/hooks';
+import {
+	clearSessionCookie,
+	SESSION_COOKIE,
+	setSessionCookie,
+	validateSession
+} from '#lib/server/auth/session.ts';
 import { ensureMigrated } from '#lib/server/db/migrate.ts';
 import { db } from '#lib/server/env.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
-	await ensureMigrated(db());
+	const database = db();
+	await ensureMigrated(database);
 
 	const theme = event.cookies.get('theme') === 'light' ? 'light' : 'dark';
 	event.locals.theme = theme;
 
-	return resolve(event, {
+	// Eingeloggten Nutzer anhand des Session-Cookies laden
+	event.locals.user = null;
+	const token = event.cookies.get(SESSION_COOKIE);
+	if (token) {
+		const session = await validateSession(database, token);
+		if (session) {
+			event.locals.user = session.user;
+			if (session.renewed) setSessionCookie(event.cookies, token, session.expiresAt);
+		} else {
+			clearSessionCookie(event.cookies);
+		}
+	}
+
+	const response = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('%theme%', theme)
 	});
+	response.headers.set('X-Frame-Options', 'DENY');
+	response.headers.set('X-Content-Type-Options', 'nosniff');
+	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	return response;
 };

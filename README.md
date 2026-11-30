@@ -46,4 +46,17 @@ Jeder Push auf den Branch `main` wird von Cloudflare automatisch gebaut und ver�
 
 - Keine Passwörter, Schlüssel oder Tokens im Repo. Sensible Werte kommen über
   Cloudflare-Secrets (Dashboard → Worker → Einstellungen → Variablen und Secrets).
-- Alle Berechtigungen werden serverseitig geprüft.
+- Alle Berechtigungen werden serverseitig geprüft (`src/lib/server/permissions.ts`).
+- Passwörter: PBKDF2-SHA256 (100 000 Iterationen) mit Salt. Sessions: zufälliges Token im
+  `httpOnly`-Cookie, in der Datenbank nur dessen SHA-256-Hash.
+- Login, Registrierung und Anfragen sind gegen zu viele Versuche gebremst (Cloudflare Rate Limiting).
+
+## Projektstruktur (Auszug)
+
+| Pfad                            | Inhalt                                                               |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `migrations/`                   | Datenbankschema (SQL)                                                |
+| `src/lib/server/repo/`          | Datenbankzugriffe (Nutzer, Anfragen, Gruppen, …)                     |
+| `src/lib/server/permissions.ts` | zentrale Rechteprüfung                                               |
+| `src/routes/(auth)/`            | Login, Registrierung, Passwort-Reset                                 |
+| `src/routes/(app)/`             | eingeloggter Bereich (Kalender, Runs, Videos, Notizen, Profil, Team) |

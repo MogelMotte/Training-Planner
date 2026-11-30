@@ -29,5 +29,18 @@
 			"binding": "VIDEOS",
 			"bucket_name": "training-planner-videos"
 		}
+	],
+	// Schutz vor Passwort-Raten und Spam (kostenlos, pro Cloudflare-Standort gezählt)
+	"ratelimits": [
+		{
+			"name": "AUTH_LIMITER",
+			"namespace_id": "4101",
+			"simple": { "limit": 10, "period": 60 }
+		},
+		{
+			"name": "ACTION_LIMITER",
+			"namespace_id": "4102",
+			"simple": { "limit": 30, "period": 60 }
+		}
 	]
 }

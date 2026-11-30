@@ -16,8 +16,11 @@ import { canManageGroup, isCoach, isCoachOf } from '../permissions.ts';
 import { athletesOfGroups, canEditEvent, getEvent } from './events.ts';
 import { notifyStatement } from './notifications.ts';
 import type { User } from './users.ts';
+import { audiencesOf, type GroupAudience } from './audience.ts';
 
 export interface EntryInput {
+	/** Nur beim Anlegen: zusätzliche Gruppen (je ein eigener Eintrag). */
+	extraGroups?: GroupAudience[];
 	type: string;
 	groupId: string | null;
 	title: string;
@@ -147,38 +150,47 @@ async function validateEntry(
 }
 
 export async function createEntry(db: D1Database, user: User, input: EntryInput) {
-	const v = await validateEntry(db, user, input);
-	const id = crypto.randomUUID();
 	const now = Date.now();
-	const statements: D1PreparedStatement[] = [
-		db
-			.prepare(
-				`INSERT INTO events (id, group_id, created_by, type, category, title, location, date, end_date,
-				   start_time, end_time, plan, all_athletes, visibility, absence_kind, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	const statements: D1PreparedStatement[] = [];
+	const ids: string[] = [];
+	let v!: Awaited<ReturnType<typeof validateEntry>>;
+	for (const audience of audiencesOf(input, input.extraGroups)) {
+		v = await validateEntry(db, user, { ...input, ...audience });
+		const eventId = crypto.randomUUID();
+		ids.push(eventId);
+		statements.push(
+			db
+				.prepare(
+					`INSERT INTO events (id, group_id, created_by, type, category, title, location, date, end_date,
+					   start_time, end_time, plan, all_athletes, visibility, absence_kind, created_at, updated_at)
+					 VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				)
+				.bind(
+					eventId,
+					v.groupId,
+					user.id,
+					v.type,
+					v.title,
+					v.location,
+					v.date,
+					v.endDate,
+					v.startTime,
+					v.endTime,
+					v.note,
+					v.allAthletes ? 1 : 0,
+					v.visibility,
+					v.absenceKind,
+					now,
+					now
+				),
+			...v.athleteIds.map((a) =>
+				db
+					.prepare('INSERT INTO event_athletes (event_id, athlete_id) VALUES (?, ?)')
+					.bind(eventId, a)
 			)
-			.bind(
-				id,
-				v.groupId,
-				user.id,
-				v.type,
-				v.title,
-				v.location,
-				v.date,
-				v.endDate,
-				v.startTime,
-				v.endTime,
-				v.note,
-				v.allAthletes ? 1 : 0,
-				v.visibility,
-				v.absenceKind,
-				now,
-				now
-			),
-		...v.athleteIds.map((a) =>
-			db.prepare('INSERT INTO event_athletes (event_id, athlete_id) VALUES (?, ?)').bind(id, a)
-		)
-	];
+		);
+	}
+	const id = ids[0];
 
 	// Verletzt/Krank: alle verbundenen Coaches benachrichtigen
 	if (v.type === 'absence') {

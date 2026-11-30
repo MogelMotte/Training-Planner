@@ -2,7 +2,7 @@
  * Gemeinsame Logik für „Training anlegen“ und „Training bearbeiten“.
  */
 import type { Cookies } from '@sveltejs/kit';
-import { field } from './form.ts';
+import { extraGroups, field } from './form.ts';
 import { pick, readPrefs } from './prefs.ts';
 import {
 	athletesOfGroups,
@@ -52,7 +52,8 @@ export function parseTrainingForm(form: FormData): TrainingInput {
 		exercises,
 		extraDates: form
 			.getAll('extraDates')
-			.filter((v): v is string => typeof v === 'string' && v !== '')
+			.filter((v): v is string => typeof v === 'string' && v !== ''),
+		extraGroups: extraGroups(form)
 	};
 }
 

@@ -94,6 +94,13 @@
 		void goto(href({ [key]: value }), { reset: false });
 	}
 
+	/** Handy-Monatsansicht: Tag antippen zeigt dessen Einträge darunter statt die Tagesansicht. */
+	function selectDay(e: MouseEvent, d: ISODate) {
+		if (!window.matchMedia('(max-width: 767px)').matches) return;
+		e.preventDefault();
+		void goto(href({ datum: d }), { reset: false, replace: true });
+	}
+
 	/** „Neuer Eintrag“ übernimmt die im Kalender gewählte Gruppe/Athlet:in. */
 	function newHref(date: string) {
 		const gruppe = data.filters.groupId ?? 'alle';
@@ -107,38 +114,39 @@
 <header
 	class="sticky top-0 z-20 border-b border-border bg-bg/95 pt-safe backdrop-blur md:static md:border-0 md:bg-transparent"
 >
-	<div class="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 md:px-8 md:py-6">
-		<div class="flex items-center justify-between gap-2">
+	<div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-2 md:gap-3 md:px-8 md:py-6">
+		<div class="flex items-center gap-3">
 			<h1 class="text-xl font-extrabold tracking-tight md:text-3xl">Kalender</h1>
-			<div class="flex items-center gap-1">
-				{#if data.date !== data.today}
-					<a href={href({ datum: null })} class="btn-secondary min-h-10 px-3 text-sm">Heute</a>
-				{/if}
+			<!-- Ansicht -->
+			<div
+				class="ml-auto grid w-52 grid-cols-3 gap-0.5 rounded-xl bg-surface-2 p-0.5 md:w-72 md:p-1"
+				role="tablist"
+			>
+				{#each views as v (v.key)}
+					<a
+						href={href({ ansicht: v.key })}
+						role="tab"
+						aria-selected={data.view === v.key}
+						class="rounded-lg py-1.5 text-center text-sm font-semibold transition md:py-2 {data.view ===
+						v.key
+							? 'bg-surface text-text shadow'
+							: 'text-muted'}"
+					>
+						{v.label}
+					</a>
+				{/each}
 			</div>
 		</div>
 
-		<!-- Ansicht -->
-		<div class="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
-			{#each views as v (v.key)}
-				<a
-					href={href({ ansicht: v.key })}
-					role="tab"
-					aria-selected={data.view === v.key}
-					class="rounded-lg py-2 text-center text-sm font-semibold transition {data.view === v.key
-						? 'bg-surface text-text shadow'
-						: 'text-muted'}"
-				>
-					{v.label}
-				</a>
-			{/each}
-		</div>
-
-		<!-- Filter: immer sichtbar, damit man sofort sieht, was ausgewählt ist -->
-		<div class="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[1fr_1fr_auto]">
+		<!-- Filter: immer sichtbar, kompakt in einer Zeile -->
+		<div
+			class="grid items-center gap-2 {data.groups.length > 1
+				? 'grid-cols-[1fr_1fr_auto]'
+				: 'grid-cols-[1fr_auto]'} md:max-w-2xl"
+		>
 			{#if data.groups.length > 1}
 				<select
-					class="col-span-2 input min-h-10 min-w-0 truncate py-1 pr-8 text-sm sm:col-span-1 {data
-						.filters.groupId
+					class="input min-h-9 min-w-0 truncate py-1 pr-7 pl-2.5 text-sm {data.filters.groupId
 						? 'border-accent text-accent'
 						: ''}"
 					aria-label="Gruppe"
@@ -150,9 +158,9 @@
 				</select>
 			{/if}
 			<select
-				class="input min-h-10 min-w-0 truncate py-1 pr-8 text-sm {data.groups.length > 1
-					? ''
-					: 'sm:col-span-2'} {data.filters.athleteId ? 'border-accent text-accent' : ''}"
+				class="input min-h-9 min-w-0 truncate py-1 pr-7 pl-2.5 text-sm {data.filters.athleteId
+					? 'border-accent text-accent'
+					: ''}"
 				aria-label="Athlet:in"
 				value={data.filters.athleteId ?? ''}
 				onchange={(e) => setFilter('athlet', e.currentTarget.value || 'alle')}
@@ -164,24 +172,29 @@
 				type="button"
 				role="switch"
 				aria-checked={data.filters.onlyMine}
-				class="min-h-10 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition {data
+				class="min-h-9 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition {data
 					.filters.onlyMine
 					? 'border-accent bg-accent/15 text-accent'
 					: 'border-border bg-surface-2 text-muted'}"
 				onclick={() => setFilter('meine', data.filters.onlyMine ? '0' : '1')}
 			>
-				Nur meine
+				Meine
 			</button>
 		</div>
 
 		<!-- Zeitraum -->
-		<div class="flex items-center justify-between gap-2">
-			<a href={href({ datum: step(-1) })} class="btn-ghost min-h-10 px-2" aria-label="Zurück">
-				<ChevronLeft class="size-6" />
+		<div class="-mx-2 flex items-center gap-1">
+			<a href={href({ datum: step(-1) })} class="btn-ghost min-h-9 px-2" aria-label="Zurück">
+				<ChevronLeft class="size-5" />
 			</a>
-			<p class="truncate text-center font-semibold">{title}</p>
-			<a href={href({ datum: step(1) })} class="btn-ghost min-h-10 px-2" aria-label="Weiter">
-				<ChevronRight class="size-6" />
+			<p class="min-w-0 flex-1 truncate text-center text-[15px] font-semibold md:text-base">
+				{title}
+			</p>
+			{#if data.date !== data.today}
+				<a href={href({ datum: null })} class="btn-secondary min-h-8 px-2.5 text-xs">Heute</a>
+			{/if}
+			<a href={href({ datum: step(1) })} class="btn-ghost min-h-9 px-2" aria-label="Weiter">
+				<ChevronRight class="size-5" />
 			</a>
 		</div>
 	</div>
@@ -209,15 +222,13 @@
 				{@const ph = phasesByDay.get(d) ?? []}
 				<a
 					href={href({ ansicht: 'tag', datum: d })}
-					style={ph.length
-						? `background-image: linear-gradient(color-mix(in srgb, ${phaseColor(ph[0])} 12%, transparent), color-mix(in srgb, ${phaseColor(ph[0])} 12%, transparent))`
-						: ''}
-					class="relative flex min-h-16 flex-col gap-1 bg-surface p-1 transition hover:bg-surface-2 md:min-h-28 md:p-2 {d.slice(
-						0,
-						7
-					) !== currentMonth
-						? 'opacity-45'
-						: ''}"
+					onclick={(e) => selectDay(e, d)}
+					style={ph.length ? `--phase: ${phaseColor(ph[0])}` : ''}
+					class="relative flex min-h-14 flex-col items-center gap-1 bg-surface p-1 transition hover:bg-surface-2 md:min-h-28 md:items-stretch md:p-2 {ph.length
+						? 'md:bg-[color-mix(in_srgb,var(--phase)_12%,var(--color-surface))]'
+						: ''} {d === data.date && d !== data.today
+						? 'ring-2 ring-accent ring-inset md:ring-0'
+						: ''} {d.slice(0, 7) !== currentMonth ? 'opacity-45' : ''}"
 				>
 					{#if ph.length}
 						<span class="absolute inset-x-0 top-0 flex h-1 gap-px">
@@ -235,7 +246,7 @@
 						{dayOfMonth(d)}
 					</span>
 					<!-- Handy: Punkte, Laptop: Kurztitel -->
-					<div class="flex flex-wrap gap-0.5 md:hidden">
+					<div class="flex flex-wrap justify-center gap-0.5 md:hidden">
 						{#each list.slice(0, 4) as e (e.id)}
 							<span class="size-2 rounded-full" style="background-color: {eventStyle(e).color}"
 							></span>
@@ -265,9 +276,54 @@
 				</a>
 			{/each}
 		</div>
+		<!-- Handy: Einträge des gewählten Tags direkt unter dem Monat -->
+		{@const sel = eventsByDay.get(data.date) ?? []}
+		<section class="mt-4 flex flex-col gap-2 md:hidden">
+			<h2 class="text-sm font-semibold text-muted">{labelFullDate(data.date)}</h2>
+			{#each phasesByDay.get(data.date) ?? [] as p (p.id)}
+				<a
+					href="/phase/{p.id}"
+					class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
+					style="background-color: color-mix(in srgb, {phaseColor(p)} 16%, transparent)"
+				>
+					<span class="size-2.5 rounded-full" style="background-color: {phaseColor(p)}"></span>
+					Phase: {phaseLabel(p)}
+				</a>
+			{/each}
+			{#each sel as e (e.id)}<EventCard event={e} highlightId={me} />{/each}
+			{#if !sel.length}
+				<p
+					class="rounded-xl border border-dashed border-border px-3 py-4 text-center text-sm text-muted"
+				>
+					Nichts geplant – tipp auf einen anderen Tag.
+				</p>
+			{/if}
+		</section>
 	{:else if data.view === 'woche'}
 		<!-- Wochenansicht: Handy als Liste, Laptop als 7 Spalten -->
-		<div class="flex flex-col gap-3 lg:grid lg:grid-cols-7 lg:gap-2">
+		{#if data.phases.length}
+			<!-- Handy: Phasen einmal oben statt an jedem Tag -->
+			<div class="mb-3 flex flex-col gap-1.5 lg:hidden">
+				{#each data.phases as CalendarPhase[] as p (p.id)}
+					<a
+						href="/phase/{p.id}"
+						class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm"
+						style="background-color: color-mix(in srgb, {phaseColor(p)} 16%, transparent)"
+					>
+						<span class="size-2.5 shrink-0 rounded-full" style="background-color: {phaseColor(p)}"
+						></span>
+						<span class="min-w-0 flex-1 truncate">
+							<span class="font-semibold">Phase: {phaseLabel(p)}</span>
+							{#if phaseWho(p)}<span class="text-muted"> · {phaseWho(p)}</span>{/if}
+						</span>
+						<span class="time shrink-0 text-xs text-muted">
+							{labelDayMonth(p.start_date)} – {labelDayMonth(p.end_date)}
+						</span>
+					</a>
+				{/each}
+			</div>
+		{/if}
+		<div class="flex flex-col gap-2 lg:grid lg:grid-cols-7 lg:gap-2">
 			{#each days as d (d)}
 				{@const list = eventsByDay.get(d) ?? []}
 				<section class="flex flex-col gap-2 lg:min-h-40 lg:rounded-2xl lg:bg-surface/50 lg:p-2">
@@ -285,14 +341,14 @@
 						>
 							{dayOfMonth(d)}
 						</span>
-						{#if list.length === 0 && !(phasesByDay.get(d) ?? []).length}
-							<span class="font-normal text-muted/60 lg:hidden">–</span>
+						{#if list.length === 0}
+							<span class="font-normal text-muted/60 lg:hidden">frei</span>
 						{/if}
 					</a>
 					{#each phasesByDay.get(d) ?? [] as p (p.id)}
 						<a
 							href="/phase/{p.id}"
-							class="flex items-center gap-2 truncate rounded-lg px-2 py-1 text-xs font-semibold"
+							class="hidden items-center gap-2 truncate rounded-lg px-2 py-1 text-xs font-semibold lg:flex"
 							style="background-color: color-mix(in srgb, {phaseColor(p)} 20%, transparent)"
 						>
 							<span class="size-2 shrink-0 rounded-full" style="background-color: {phaseColor(p)}"
@@ -336,26 +392,53 @@
 		{/if}
 	{/if}
 
-	<!-- Legende -->
-	<div class="mt-6 flex flex-wrap gap-3 text-xs text-muted">
-		{#each [...Object.values(CATEGORIES), ...Object.values(ENTRY_TYPES)] as c (c.label)}
-			<span class="flex items-center gap-1.5">
-				<span class="size-2.5 rounded-full" style="background-color: {c.color}"></span>{c.label}
-			</span>
-		{/each}
-	</div>
-	{#if data.phases.length}
-		<div class="mt-2 flex flex-wrap gap-3 text-xs text-muted">
-			<span>Phasen:</span>
-			{#each Object.values(PHASES) as p (p.label)}
+	<!-- Legende: Handy zum Aufklappen, Laptop immer sichtbar -->
+	<details class="group mt-6 md:hidden">
+		<summary class="cursor-pointer list-none text-sm font-medium text-muted">
+			<span class="underline-offset-2 group-open:underline">Farben erklärt</span>
+		</summary>
+		<div class="mt-2">
+			<div class="mt-6 flex flex-wrap gap-3 text-xs text-muted">
+				{#each [...Object.values(CATEGORIES), ...Object.values(ENTRY_TYPES)] as c (c.label)}
+					<span class="flex items-center gap-1.5">
+						<span class="size-2.5 rounded-full" style="background-color: {c.color}"></span>{c.label}
+					</span>
+				{/each}
+			</div>
+			{#if data.phases.length}
+				<div class="mt-2 flex flex-wrap gap-3 text-xs text-muted">
+					<span>Phasen:</span>
+					{#each Object.values(PHASES) as p (p.label)}
+						<span class="flex items-center gap-1.5">
+							<span class="h-2.5 w-4 rounded-sm" style="background-color: {p.color}"
+							></span>{p.label}
+						</span>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	</details>
+	<div class="hidden md:block">
+		<div class="mt-6 flex flex-wrap gap-3 text-xs text-muted">
+			{#each [...Object.values(CATEGORIES), ...Object.values(ENTRY_TYPES)] as c (c.label)}
 				<span class="flex items-center gap-1.5">
-					<span class="h-2.5 w-4 rounded-sm" style="background-color: {p.color}"></span>{p.label}
+					<span class="size-2.5 rounded-full" style="background-color: {c.color}"></span>{c.label}
 				</span>
 			{/each}
 		</div>
-	{/if}
+		{#if data.phases.length}
+			<div class="mt-2 flex flex-wrap gap-3 text-xs text-muted">
+				<span>Phasen:</span>
+				{#each Object.values(PHASES) as p (p.label)}
+					<span class="flex items-center gap-1.5">
+						<span class="h-2.5 w-4 rounded-sm" style="background-color: {p.color}"></span>{p.label}
+					</span>
+				{/each}
+			</div>
+		{/if}
+	</div>
 </div>
 
 {#if data.canCreate}
-	<Fab href={newHref(data.view === 'monat' ? data.today : data.date)} label="Neuer Eintrag" />
+	<Fab href={newHref(data.date)} label="Neuer Eintrag" />
 {/if}

@@ -1,7 +1,15 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
-	import { ArrowLeft, CalendarDays, Download, Link2, Share2, Trash2 } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		CalendarDays,
+		Download,
+		Link2,
+		ScanSearch,
+		Share2,
+		Trash2
+	} from '@lucide/svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import VideoImmersive from '#lib/components/VideoImmersive.svelte';
 	import { labelShortDate } from '#lib/dates.ts';
@@ -91,6 +99,9 @@
 {/snippet}
 
 {#snippet details()}
+	<a href="/videos/{v.id}/analyse" class="btn-secondary min-h-12 font-bold">
+		<ScanSearch class="size-5" /> Analysieren – Bild für Bild, Zeichnen, Stoppuhr
+	</a>
 	<div class="grid gap-2 {canShareFiles ? 'grid-cols-2' : 'grid-cols-1'}">
 		<a href="/api/videos/{v.id}/datei?download=1" download={v.file_name} class="btn-primary">
 			<Download class="size-5" /> Herunterladen
@@ -163,6 +174,7 @@
 		title={v.athlete.split('#')[0]}
 		subtitle="{labelShortDate(v.event_date)} · {v.event_label}"
 		backHref="/einheit/{v.event_id}?reiter=videos"
+		analyseHref="/videos/{v.id}/analyse"
 		peek={result}
 	>
 		{@render details()}

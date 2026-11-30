@@ -17,6 +17,7 @@
 		groups,
 		connected,
 		exercises: initialExercises,
+		defaults = {},
 		error,
 		cancelHref
 	}: {
@@ -25,6 +26,8 @@
 		groups: { id: string; name: string; athletes: Option[] }[];
 		connected: Option[];
 		exercises: { id: string; name: string; standard: boolean }[];
+		/** Zuletzt verwendete Werte pro Übung (Sätze, Wdh., Pause, Gewicht) */
+		defaults?: Record<string, ExerciseRow>;
 		error?: string | null;
 		cancelHref: string;
 	} = $props();
@@ -37,9 +40,55 @@
 	let extraDates = $state<string[]>([]);
 	let saving = $state(false);
 
-	type Row = ExerciseRow & { key: number };
+	type Row = ExerciseRow & { key: number; restUnit?: 's' | 'min' };
 	let nextKey = 0;
-	let rows = $state<Row[]>(v.exercises.map((e) => ({ ...e, key: nextKey++ })));
+	/** Minuten anzeigen, wenn die Pause ganze/halbe Minuten ab 1 min sind */
+	const unitFor = (sec: number | null): 's' | 'min' =>
+		sec !== null && sec >= 60 && sec % 30 === 0 ? 'min' : 's';
+	let rows = $state<Row[]>(
+		v.exercises.map((e) => ({ ...e, key: nextKey++, restUnit: unitFor(e.restSeconds) }))
+	);
+
+	const WEIGHT_STEP = 2.5;
+
+	function restDisplay(row: Row) {
+		if (row.restSeconds === null) return '';
+		if (row.restUnit === 'min')
+			return String(Math.round((row.restSeconds / 60) * 100) / 100).replace('.', ',');
+		return String(row.restSeconds);
+	}
+
+	function restFromInput(value: string, unit: 's' | 'min') {
+		const n = Number(value.trim().replace(',', '.'));
+		if (!value.trim() || !Number.isFinite(n)) return null;
+		return Math.round(unit === 'min' ? n * 60 : n);
+	}
+
+	function parseKg(value: string) {
+		const n = Number(value.trim().replace(',', '.'));
+		return !value.trim() || !Number.isFinite(n) ? null : n;
+	}
+
+	function stepWeight(row: Row, dir: 1 | -1) {
+		const current = row.weightKg ?? 0;
+		// auf die nächste 2,5-kg-Stufe springen
+		const next =
+			dir > 0
+				? Math.floor(current / WEIGHT_STEP + 1e-9) * WEIGHT_STEP + WEIGHT_STEP
+				: Math.ceil(current / WEIGHT_STEP - 1e-9) * WEIGHT_STEP - WEIGHT_STEP;
+		row.weightKg = Math.max(0, Math.round(next * 100) / 100);
+	}
+
+	/** Werte vom letzten Mal für eine Übung übernehmen (falls vorhanden). */
+	function applyDefaults(row: Row, exerciseId: string) {
+		const d = defaults[exerciseId];
+		if (!d) return;
+		row.sets = d.sets;
+		row.reps = d.reps;
+		row.restSeconds = d.restSeconds;
+		row.weightKg = d.weightKg;
+		row.restUnit = unitFor(d.restSeconds);
+	}
 
 	const group = $derived(groups.find((g) => g.id === v.groupId) ?? null);
 	const athleteOptions = $derived(group ? group.athletes : connected);
@@ -55,14 +104,20 @@
 
 	function addRow() {
 		const last = rows.at(-1);
-		rows.push({
+		// nächste Übung aus der Bibliothek, die noch nicht im Plan ist
+		const used = new Set(rows.map((r) => r.exerciseId));
+		const exerciseId = library.find((e) => !used.has(e.id))?.id ?? library[0]?.id ?? '';
+		const row: Row = {
 			key: nextKey++,
-			exerciseId: library[0]?.id ?? '',
+			exerciseId,
 			sets: last?.sets ?? 3,
 			reps: last?.reps ?? '8',
 			restSeconds: last?.restSeconds ?? 120,
-			weightKg: null
-		});
+			weightKg: null,
+			restUnit: last?.restUnit ?? 'min'
+		};
+		applyDefaults(row, exerciseId);
+		rows.push(row);
 	}
 
 	function move(i: number, dir: -1 | 1) {
@@ -81,7 +136,10 @@
 			newExerciseFor = row.key;
 			newExerciseName = '';
 			newExerciseError = '';
-		} else row.exerciseId = value;
+		} else {
+			row.exerciseId = value;
+			applyDefaults(row, value);
+		}
 	}
 
 	async function saveNewExercise() {
@@ -104,11 +162,16 @@
 		if (!library.some((e) => e.id === body.id))
 			library.push({ id: body.id, name: body.name!, standard: !!body.standard });
 		const row = rows.find((r) => r.key === newExerciseFor);
-		if (row) row.exerciseId = body.id;
+		if (row) {
+			row.exerciseId = body.id;
+			applyDefaults(row, body.id);
+		}
 		newExerciseFor = null;
 	}
 
-	const exercisesJson = $derived(JSON.stringify(rows.map(({ key: _key, ...r }) => (void _key, r))));
+	const exercisesJson = $derived(
+		JSON.stringify(rows.map(({ key: _key, restUnit: _unit, ...r }) => (void _key, void _unit, r)))
+	);
 </script>
 
 <form
@@ -342,7 +405,7 @@
 							<p class="text-xs text-muted">Wird in deiner Übungsbibliothek gespeichert.</p>
 						</div>
 					{/if}
-					<div class="grid grid-cols-4 gap-2">
+					<div class="grid grid-cols-3 gap-2">
 						<label class="flex flex-col gap-1 text-xs text-muted">
 							Sätze
 							<input
@@ -364,31 +427,76 @@
 								bind:value={row.reps}
 							/>
 						</label>
-						<label class="flex flex-col gap-1 text-xs text-muted">
-							Pause (s)
+						<div class="flex flex-col gap-1 text-xs text-muted">
+							<span class="flex items-center justify-between">
+								Pause
+								<span
+									class="flex overflow-hidden rounded-md border border-border"
+									role="radiogroup"
+									aria-label="Einheit der Pause"
+								>
+									{#each ['s', 'min'] as u (u)}
+										<button
+											type="button"
+											role="radio"
+											aria-checked={(row.restUnit ?? 's') === u}
+											class="min-h-7 px-2.5 text-xs font-semibold {(row.restUnit ?? 's') === u
+												? 'bg-accent text-accent-contrast'
+												: 'text-muted'}"
+											onclick={() => (row.restUnit = u as 's' | 'min')}
+										>
+											{u}
+										</button>
+									{/each}
+								</span>
+							</span>
 							<input
 								class="time input bg-surface px-2 text-center"
-								type="number"
-								inputmode="numeric"
-								min="0"
-								max="3600"
-								step="15"
-								bind:value={row.restSeconds}
-							/>
-						</label>
-						<label class="flex flex-col gap-1 text-xs text-muted">
-							kg <span class="sr-only">(optional)</span>
-							<input
-								class="time input bg-surface px-2 text-center"
-								type="number"
 								inputmode="decimal"
-								min="0"
-								max="1000"
-								step="0.5"
-								placeholder="–"
-								bind:value={row.weightKg}
+								aria-label="Pause in {row.restUnit === 'min' ? 'Minuten' : 'Sekunden'}"
+								placeholder={row.restUnit === 'min' ? '2' : '90'}
+								bind:value={
+									() => restDisplay(row),
+									(v: string) => (row.restSeconds = restFromInput(v, row.restUnit ?? 's'))
+								}
 							/>
-						</label>
+						</div>
+					</div>
+					<div class="mt-2 flex items-center gap-2">
+						<span class="w-16 text-xs text-muted">Gewicht</span>
+						<button
+							type="button"
+							class="btn-secondary min-h-11 w-12 px-0 text-lg"
+							aria-label="Gewicht minus {WEIGHT_STEP} kg"
+							onclick={() => stepWeight(row, -1)}
+						>
+							−
+						</button>
+						<div class="relative flex-1">
+							<input
+								class="time input bg-surface pr-9 text-center"
+								inputmode="decimal"
+								aria-label="Gewicht in kg"
+								placeholder="–"
+								bind:value={
+									() => (row.weightKg === null ? '' : String(row.weightKg).replace('.', ',')),
+									(v: string) => (row.weightKg = parseKg(v))
+								}
+							/>
+							<span
+								class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted"
+							>
+								kg
+							</span>
+						</div>
+						<button
+							type="button"
+							class="btn-secondary min-h-11 w-12 px-0 text-lg"
+							aria-label="Gewicht plus {WEIGHT_STEP} kg"
+							onclick={() => stepWeight(row, 1)}
+						>
+							+
+						</button>
 					</div>
 				</div>
 			{/each}

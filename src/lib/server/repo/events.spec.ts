@@ -9,6 +9,7 @@ import {
 	deleteEvent,
 	getEvent,
 	getEventExercises,
+	lastExerciseValues,
 	listVisibleEvents,
 	updateTraining,
 	type TrainingInput
@@ -179,5 +180,36 @@ describe('Kraft-Übungen', () => {
 				base({ category: 'kraft', exercises: [{ ...ex(own.id), sets: 99 }] })
 			)
 		).rejects.toThrow(/Sätze/);
+	});
+});
+
+describe('Werte vom letzten Mal', () => {
+	it('liefert pro Übung die zuletzt gespeicherten Werte', async () => {
+		const ex = (weightKg: number, restSeconds: number) => ({
+			exerciseId: 'std-kreuzheben',
+			sets: 5,
+			reps: '3',
+			restSeconds,
+			weightKg
+		});
+		await createTraining(
+			t.db,
+			coach,
+			base({ category: 'kraft', date: '2026-12-10', exercises: [ex(100, 180)] })
+		);
+		const [later] = await createTraining(
+			t.db,
+			coach,
+			base({ category: 'kraft', date: '2026-12-03', exercises: [ex(105, 240)] })
+		);
+		// zuletzt bearbeitet gewinnt – unabhängig vom Trainingsdatum
+		expect((await lastExerciseValues(t.db, coach.id))['std-kreuzheben']).toMatchObject({
+			weightKg: 105,
+			restSeconds: 240
+		});
+		// Co-Coach der Gruppe bekommt dieselben Vorschläge
+		expect((await lastExerciseValues(t.db, cocoach.id))['std-kreuzheben']?.weightKg).toBe(105);
+		expect(await lastExerciseValues(t.db, stranger.id)).toEqual({});
+		void later;
 	});
 });

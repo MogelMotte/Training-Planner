@@ -5,12 +5,13 @@ import { requireUser } from '#lib/server/guard.ts';
 import { canViewStats, computeStats, listAthleteRuns } from '#lib/server/repo/runs.ts';
 import { listConnectedAthletes } from '#lib/server/repo/team.ts';
 import { findUserById } from '#lib/server/repo/users.ts';
+import { pick, readPrefs, writePrefs } from '#lib/server/prefs.ts';
 import type { PageServerLoad } from './$types';
 
 const PERIODS = { '30': 30, '90': 90, '365': 365, alle: null } as const;
 type Period = keyof typeof PERIODS;
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const user = requireUser(locals, url);
 	const database = db();
 
@@ -22,11 +23,23 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				}))
 			: [];
 
-	const requested = url.searchParams.get('athlet');
-	const athleteId = requested ?? (user.role === 'coach' ? (athletes[0]?.id ?? null) : user.id);
-	const periodParam = url.searchParams.get('zeitraum') ?? '90';
+	// Zuletzt gewählte Athlet:in und Zeitraum merken (pro Gerät)
+	const saved = readPrefs(cookies, 'runs');
+	const requested = pick(url.searchParams, 'athlet', saved);
+	const savedValid =
+		requested && (requested === user.id || athletes.some((a) => a.id === requested));
+	const athleteId = savedValid
+		? requested
+		: user.role === 'coach'
+			? (athletes[0]?.id ?? null)
+			: user.id;
+	const periodParam = pick(url.searchParams, 'zeitraum', saved) ?? '90';
 	const period: Period = periodParam in PERIODS ? (periodParam as Period) : '90';
 
+	writePrefs(cookies, 'runs', {
+		athlet: athleteId,
+		zeitraum: periodParam in PERIODS ? periodParam : '90'
+	});
 	if (!athleteId) return { athletes, athlete: null, period, stats: null, recent: [] };
 	if (!(await canViewStats(database, user, athleteId))) error(404, 'Keine Statistik gefunden.');
 	const athlete = await findUserById(database, athleteId);

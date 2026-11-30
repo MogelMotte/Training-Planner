@@ -195,7 +195,9 @@
 									<td class="time px-2 py-3 text-right text-muted">
 										{formatRest(ex.rest_seconds)}
 									</td>
-									<td class="time px-4 py-3 text-right">{ex.weight_kg ?? '–'}</td>
+									<td class="time px-4 py-3 text-right">
+										{ex.weight_kg === null ? '–' : String(ex.weight_kg).replace('.', ',')}
+									</td>
 								</tr>
 							{/each}
 						</tbody>

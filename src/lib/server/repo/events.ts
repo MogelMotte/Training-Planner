@@ -493,3 +493,46 @@ export async function deleteEvent(db: D1Database, user: User, id: string) {
 	await db.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
 	return ev;
 }
+
+/**
+ * Zuletzt verwendete Werte pro Übung in Trainings, die dieser Coach angelegt oder zuletzt
+ * bearbeitet hat bzw. die in seinen Gruppen liegen – als Vorschlag beim nächsten Mal.
+ */
+export async function lastExerciseValues(db: D1Database, coachId: string) {
+	const { results } = await db
+		.prepare(
+			`SELECT ee.exercise_id, ee.sets, ee.reps, ee.rest_seconds, ee.weight_kg
+			 FROM event_exercises ee JOIN events e ON e.id = ee.event_id
+			 WHERE e.created_by = ?1
+			    OR e.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?1 AND role = 'coach')
+			 ORDER BY e.updated_at DESC, e.rowid DESC, ee.position
+			 LIMIT 500`
+		)
+		.bind(coachId)
+		.all<{
+			exercise_id: string;
+			sets: number | null;
+			reps: string | null;
+			rest_seconds: number | null;
+			weight_kg: number | null;
+		}>();
+	const out: Record<
+		string,
+		{
+			exerciseId: string;
+			sets: number | null;
+			reps: string | null;
+			restSeconds: number | null;
+			weightKg: number | null;
+		}
+	> = {};
+	for (const r of results)
+		out[r.exercise_id] ??= {
+			exerciseId: r.exercise_id,
+			sets: r.sets,
+			reps: r.reps,
+			restSeconds: r.rest_seconds,
+			weightKg: r.weight_kg
+		};
+	return out;
+}

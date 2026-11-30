@@ -28,6 +28,7 @@
 			groups={data.groups}
 			connected={data.connected}
 			exercises={data.exercises}
+			defaults={data.defaults}
 			error={form?.message}
 			cancelHref="/kalender?datum={data.values.date}"
 		/>

@@ -1,8 +1,9 @@
-import { isISODate } from '#lib/dates.ts';
 import { eventStyle } from '#lib/categories.ts';
+import { isISODate } from '#lib/dates.ts';
 import { db } from '#lib/server/env.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { listVisibleVideos } from '#lib/server/repo/videos.ts';
+import { runLabel } from '#lib/video/labels.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -12,6 +13,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const from = isISODate(p.get('von') ?? '') ? p.get('von') : null;
 	const to = isISODate(p.get('bis') ?? '') ? p.get('bis') : null;
 	const athleteId = p.get('athlet') || null;
+	const groupBy = p.get('gruppe') === 'athlet' ? 'athlet' : 'training';
 
 	// Athlet:innen-Auswahl: alle, von denen ich Videos sehen darf
 	const all = await listVisibleVideos(database, user, { limit: 1000 });
@@ -21,21 +23,27 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const list =
 		athleteId || from || to
 			? await listVisibleVideos(database, user, { athleteId, from, to })
-			: all.slice(0, 200);
+			: all.slice(0, 300);
 	return {
-		filters: { athleteId, from, to },
+		filters: { athleteId, from, to, groupBy },
 		athletes: [...athletes]
 			.map(([id, label]) => ({ id, label }))
 			.sort((a, b) => a.label.localeCompare(b.label, 'de')),
 		videos: list.map((v) => ({
 			id: v.id,
+			athlete_id: v.athlete_id,
 			athlete_name: v.athlete_name,
-			thumb_key: v.thumb_key,
+			has_thumb: !!v.thumb_key,
 			duration_ms: v.duration_ms,
+			created_at: v.created_at,
+			event_id: v.event_id,
 			event_date: v.event_date,
+			event_start_time: v.event_start_time,
 			event_label:
 				v.event_title || eventStyle({ type: v.event_type, category: v.event_category }).label,
-			run_label: v.run_id ? 'Run' : null
+			run_number: v.run_number,
+			run_label: runLabel(v.run_number, v.run_status, v.run_time_ms),
+			is_mine: v.athlete_id === user.id
 		}))
 	};
 };

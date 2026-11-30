@@ -1,0 +1,37 @@
+/** Beschriftungen und Dateinamen für Videos (Client und Server). */
+import { formatMs } from '#lib/runs.ts';
+
+export function runLabel(number: number | null, status: string | null, timeMs: number | null) {
+	if (number === null) return null;
+	const result = status === 'valid' ? formatMs(timeMs) : status === 'fall' ? 'Fall' : 'Fehlstart';
+	return `Run ${number} · ${result}`;
+}
+
+/** z. B. „Mia_2026-11-30_Run-3_5.130.mp4“ – nur Zeichen, die überall als Dateiname gehen. */
+export function videoFileName(v: {
+	athlete_name: string;
+	event_date: string;
+	run_number: number | null;
+	run_status: string | null;
+	run_time_ms: number | null;
+	id: string;
+}) {
+	const safe = (s: string) =>
+		s
+			.normalize('NFKD')
+			.replace(/[̀-ͯ]/g, '')
+			.replace(/[^A-Za-z0-9.-]+/g, '-')
+			.replace(/^-+|-+$/g, '');
+	const parts = [safe(v.athlete_name) || 'Video', v.event_date];
+	if (v.run_number !== null) {
+		parts.push(`Run-${v.run_number}`);
+		parts.push(
+			v.run_status === 'valid'
+				? formatMs(v.run_time_ms)
+				: v.run_status === 'fall'
+					? 'Fall'
+					: 'Fehlstart'
+		);
+	} else parts.push(v.id.slice(0, 6));
+	return `${parts.join('_')}.mp4`;
+}

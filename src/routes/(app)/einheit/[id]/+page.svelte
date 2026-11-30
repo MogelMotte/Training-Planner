@@ -15,6 +15,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RunsTab from '#lib/components/RunsTab.svelte';
 	import VideoCard from '#lib/components/VideoCard.svelte';
+	import { groupByAthlete } from '#lib/video/group.ts';
 	import VideoUploader from '#lib/components/VideoUploader.svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import { eventTime } from '#lib/calendar.ts';
@@ -226,9 +227,23 @@
 				<VideoUploader eventId={ev.id} athletes={data.videoUploaders} runs={data.runs} />
 			{/if}
 			{#if data.videos.length}
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-					{#each data.videos as v (v.id)}<VideoCard video={v} />{/each}
-				</div>
+				{#each groupByAthlete(data.videos) as g (g.key)}
+					<section class="flex flex-col gap-2">
+						<h2 class="flex items-baseline justify-between font-bold">
+							{g.label}<span class="text-xs font-normal text-muted">{g.videos.length}</span>
+						</h2>
+						<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+							{#each g.videos as v (v.id)}
+								<VideoCard
+									id={v.id}
+									hasThumb={v.has_thumb}
+									durationMs={v.duration_ms}
+									title={v.run_label ?? 'Ohne Run'}
+								/>
+							{/each}
+						</div>
+					</section>
+				{/each}
 			{:else}
 				<EmptyState
 					icon={Video}

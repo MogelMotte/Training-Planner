@@ -5,6 +5,8 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import VideoCard from '#lib/components/VideoCard.svelte';
+	import { labelFullDate, labelShortDate } from '#lib/dates.ts';
+	import { groupByAthlete, groupByTraining } from '#lib/video/group.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -18,14 +20,36 @@
 		void goto(`/videos${qs ? `?${qs}` : ''}`, { reset: false });
 	}
 	const active = $derived(!!(data.filters.athleteId || data.filters.from || data.filters.to));
+	const byTraining = $derived(groupByTraining(data.videos));
+	const byAthlete = $derived(groupByAthlete(data.videos));
 </script>
 
 <svelte:head><title>Videos · Speed Planner</title></svelte:head>
 
-<PageHeader title="Videos" />
+<PageHeader
+	title="Videos"
+	subtitle="{data.videos.length} Video{data.videos.length === 1 ? '' : 's'}"
+/>
 
 <div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 md:px-8">
-	<!-- Filter in einer Zeile oberhalb -->
+	<!-- Gruppierung -->
+	<div class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 sm:w-80" role="tablist">
+		{#each [{ key: 'training', label: 'Nach Training' }, { key: 'athlet', label: 'Nach Athlet:in' }] as g (g.key)}
+			<button
+				type="button"
+				role="tab"
+				aria-selected={data.filters.groupBy === g.key}
+				class="rounded-lg py-2 text-sm font-semibold transition {data.filters.groupBy === g.key
+					? 'bg-surface text-text shadow'
+					: 'text-muted'}"
+				onclick={() => setFilter('gruppe', g.key === 'training' ? '' : g.key)}
+			>
+				{g.label}
+			</button>
+		{/each}
+	</div>
+
+	<!-- Filter in einer Zeile -->
 	<div class="flex flex-wrap items-end gap-2">
 		{#if data.athletes.length > 1}
 			<label class="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted sm:flex-none">
@@ -59,15 +83,16 @@
 			/>
 		</label>
 		{#if active}
-			<a href="/videos" class="btn-ghost min-h-11 text-sm">Zurücksetzen</a>
+			<a
+				href="/videos{data.filters.groupBy === 'athlet' ? '?gruppe=athlet' : ''}"
+				class="btn-ghost min-h-11 text-sm"
+			>
+				Zurücksetzen
+			</a>
 		{/if}
 	</div>
 
-	{#if data.videos.length}
-		<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-			{#each data.videos as v (v.id)}<VideoCard video={v} showDate />{/each}
-		</div>
-	{:else}
+	{#if !data.videos.length}
 		<EmptyState
 			icon={Video}
 			title={active ? 'Keine Videos gefunden' : 'Noch keine Videos'}
@@ -75,5 +100,54 @@
 				? 'Für diese Filter gibt es keine Videos.'
 				: 'Lade Videos in einer Trainingseinheit im Reiter „Videos“ hoch.'}
 		/>
+	{:else if data.filters.groupBy === 'training'}
+		{#each byTraining as g (g.key)}
+			<section class="flex flex-col gap-2">
+				<a
+					href="/einheit/{g.key}?reiter=videos"
+					class="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 -mx-4 flex items-baseline justify-between gap-2 bg-bg/95 px-4 py-2 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
+				>
+					<span class="min-w-0 truncate font-bold">
+						{labelFullDate(g.date)}
+						<span class="font-normal text-muted">· {g.label}{g.time ? ` · ${g.time}` : ''}</span>
+					</span>
+					<span class="shrink-0 text-xs text-muted">{g.videos.length}</span>
+				</a>
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+					{#each g.videos as v (v.id)}
+						<VideoCard
+							id={v.id}
+							hasThumb={v.has_thumb}
+							durationMs={v.duration_ms}
+							title={v.athlete_name}
+							subtitle={v.run_label}
+							highlight={v.is_mine}
+						/>
+					{/each}
+				</div>
+			</section>
+		{/each}
+	{:else}
+		{#each byAthlete as g (g.key)}
+			<section class="flex flex-col gap-2">
+				<h2
+					class="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 -mx-4 flex items-baseline justify-between bg-bg/95 px-4 py-2 font-bold backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
+				>
+					{g.label}
+					<span class="text-xs font-normal text-muted">{g.videos.length}</span>
+				</h2>
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+					{#each g.videos as v (v.id)}
+						<VideoCard
+							id={v.id}
+							hasThumb={v.has_thumb}
+							durationMs={v.duration_ms}
+							title="{labelShortDate(v.event_date)} · {v.event_label}"
+							subtitle={v.run_label}
+						/>
+					{/each}
+				</div>
+			</section>
+		{/each}
 	{/if}
 </div>

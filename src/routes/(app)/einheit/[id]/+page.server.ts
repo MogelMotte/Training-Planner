@@ -21,7 +21,8 @@ import {
 import { findUserById } from '#lib/server/repo/users.ts';
 import { canUploadVideoFor, listEventVideos } from '#lib/server/repo/videos.ts';
 import { field } from '#lib/server/form.ts';
-import { formatMs, parseSeconds } from '#lib/runs.ts';
+import { parseSeconds } from '#lib/runs.ts';
+import { runLabel } from '#lib/video/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
@@ -61,20 +62,20 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 	if (isTraining)
 		for (const a of candidates)
 			if (await canUploadVideoFor(database, user, ev.id, a.id)) videoUploaders.push(a);
-	const runLabel = new Map(
-		runs.map((r) => [
-			r.id,
-			`Run ${r.number} · ${r.status === 'valid' ? formatMs(r.time_ms) : r.status === 'fall' ? 'Fall' : 'Fehlstart'}`
-		])
-	);
 	const videoList = videoRows.map((v) => ({
 		id: v.id,
+		athlete_id: v.athlete_id,
 		athlete_name: v.athlete_name,
-		thumb_key: v.thumb_key,
+		has_thumb: !!v.thumb_key,
 		duration_ms: v.duration_ms,
+		created_at: v.created_at,
+		event_id: v.event_id,
 		event_date: v.event_date,
+		event_start_time: v.event_start_time,
+		event_label: '',
 		run_id: v.run_id,
-		run_label: v.run_id ? (runLabel.get(v.run_id) ?? null) : null
+		run_number: v.run_number,
+		run_label: runLabel(v.run_number, v.run_status, v.run_time_ms)
 	}));
 
 	return {

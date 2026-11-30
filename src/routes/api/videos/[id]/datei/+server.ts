@@ -1,13 +1,14 @@
 import { error } from '@sveltejs/kit';
 import { db, videos } from '#lib/server/env.ts';
 import { canViewVideo, getVideo } from '#lib/server/repo/videos.ts';
+import { videoFileName } from '#lib/video/labels.ts';
 import type { RequestHandler } from './$types';
 
 /**
  * Video abspielen – nur nach Rechteprüfung. Unterstützt Range-Requests (Vorspulen),
  * die Datei wird direkt aus R2 durchgestreamt.
  */
-export const GET: RequestHandler = async ({ request, locals, params }) => {
+export const GET: RequestHandler = async ({ request, locals, params, url }) => {
 	const user = locals.user;
 	if (!user) error(401, 'Bitte melde dich an.');
 	const v = await getVideo(db(), params.id);
@@ -24,6 +25,14 @@ export const GET: RequestHandler = async ({ request, locals, params }) => {
 		'cache-control': 'private, max-age=3600',
 		etag: obj.httpEtag
 	});
+	// ?download=1 → als Datei speichern (z. B. für Analyse-Apps)
+	if (url.searchParams.has('download')) {
+		const name = videoFileName(v);
+		headers.set(
+			'content-disposition',
+			`attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`
+		);
+	}
 	const size = obj.size;
 	const r = obj.range as { offset?: number; length?: number; suffix?: number } | undefined;
 	if (range && r) {

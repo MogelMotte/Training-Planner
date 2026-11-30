@@ -9,7 +9,8 @@ export type NotificationType =
 	| 'group_added'
 	| 'group_removed'
 	| 'password_reset_created'
-	| 'absence_reported';
+	| 'absence_reported'
+	| 'note_added';
 
 export interface Notification {
 	id: string;
@@ -96,6 +97,8 @@ export function notificationText(n: { type: string; data: Record<string, string>
 					: `vom ${fmt(n.data.start)} bis ${fmt(n.data.end)}`;
 			return `${who} hat sich ${range} ${kind} gemeldet.`;
 		}
+		case 'note_added':
+			return `${who} hat dir eine neue Notiz zu „${n.data.topic}“ geschrieben.`;
 		default:
 			return 'Neue Benachrichtigung';
 	}

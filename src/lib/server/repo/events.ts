@@ -59,6 +59,28 @@ const EVENT_COLS = `e.id, e.group_id, g.name AS group_name, e.created_by, e.type
 // Lesen
 // ---------------------------------------------------------------------------
 
+/**
+ * SQL-Bedingung „darf die Person diesen Eintrag sehen?“ – gleiche Regeln wie `canViewEvent`.
+ * `e` ist der Tabellen-Alias der events-Tabelle, `me` der Platzhalter für die Nutzer-ID.
+ */
+export function visibleEventSql(e: string, me: string) {
+	return `(
+		${e}.group_id IN (SELECT group_id FROM group_members WHERE user_id = ${me})
+		OR (${e}.group_id IS NULL AND (
+			${e}.created_by = ${me}
+			OR EXISTS (SELECT 1 FROM event_athletes ea WHERE ea.event_id = ${e}.id AND ea.athlete_id = ${me})
+		))
+		OR (${e}.group_id IS NULL AND ${e}.type <> 'training' AND (
+			${e}.created_by IN (SELECT athlete_id FROM coach_athletes WHERE coach_id = ${me})
+			OR (${e}.visibility = 'group' AND ${e}.created_by IN (
+				SELECT m2.user_id FROM group_members m2
+				JOIN group_members mm ON mm.group_id = m2.group_id
+				WHERE mm.user_id = ${me} AND m2.role = 'athlete'
+			))
+		))
+	)`;
+}
+
 /** Alle Einträge im Zeitraum, die die Person sehen darf. */
 export async function listVisibleEvents(
 	db: D1Database,
@@ -73,22 +95,7 @@ export async function listVisibleEvents(
 			 FROM events e LEFT JOIN training_groups g ON g.id = e.group_id
 			 WHERE e.date <= ?2 AND e.end_date >= ?1
 			   AND (?4 IS NULL OR e.group_id = ?4)
-			   AND (
-				 e.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?3)
-				 OR (e.group_id IS NULL AND (
-					e.created_by = ?3
-					OR EXISTS (SELECT 1 FROM event_athletes ea WHERE ea.event_id = e.id AND ea.athlete_id = ?3)
-				 ))
-				 -- eigene Einträge von Athlet:innen (Termine, Klausuren, Verletzt/Krank …)
-				 OR (e.group_id IS NULL AND e.type <> 'training' AND (
-					e.created_by IN (SELECT athlete_id FROM coach_athletes WHERE coach_id = ?3)
-					OR (e.visibility = 'group' AND e.created_by IN (
-						SELECT m2.user_id FROM group_members m2
-						JOIN group_members me ON me.group_id = m2.group_id
-						WHERE me.user_id = ?3 AND m2.role = 'athlete'
-					))
-				 ))
-			   )
+			   AND ${visibleEventSql('e', '?3')}
 			 ORDER BY e.date, e.start_time IS NOT NULL, e.start_time, e.created_at`
 		)
 		.bind(from, to, user.id, groupId ?? null)

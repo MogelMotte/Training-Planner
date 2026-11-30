@@ -1,0 +1,372 @@
+
+> training-planner@0.0.1 preview
+> wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.169.1
+────────────────────
+Your Worker has access to the following bindings:
+Binding                                           Resource         Mode
+env.DB (training-planner-db)                      D1 Database      local
+env.VIDEOS (training-planner-videos)              R2 Bucket        local
+env.AUTH_LIMITER (10 requests/60s)                Rate Limit       local
+env.ACTION_LIMITER (30 requests/60s)              Rate Limit       local
+env.ASSETS                                        Assets           local
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mCannot find base config file "$app/tsconfig"[0m [tsconfig.json]
+
+    tsconfig.json:2:12:
+[37m      2 │   "extends": [32m"$app/tsconfig"[37m,
+        ╵              [32m~~~~~~~~~~~~~~~[0m
+
+
+⎔ Starting local server...
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:info] ✨ Parsed 2 valid header rules.
+Wrangler detected this dev session is running in an AI agent.
+The Local Explorer API is available at http://localhost:4173/cdn-cgi/local/explorer/api
+Useful routes:
+  GET http://localhost:4173/cdn-cgi/local/explorer/api/local/workers - local Workers and bindings
+  POST http://localhost:4173/cdn-cgi/local/explorer/api/local/scheduled?worker=<name> - invoke a Worker's scheduled handler; cron is required (see the OpenAPI schema for the full request)
+  GET http://localhost:4173/cdn-cgi/local/explorer/api/storage/kv/namespaces - KV namespaces
+  GET http://localhost:4173/cdn-cgi/local/explorer/api/d1/database - D1 databases
+  GET http://localhost:4173/cdn-cgi/local/explorer/api/r2/buckets - R2 buckets
+  GET http://localhost:4173/cdn-cgi/local/explorer/api/workers/durable_objects/namespaces - Durable Object namespaces
+  GET http://localhost:4173/cdn-cgi/local/explorer/api/workflows - Workflows
+  POST http://localhost:4173/cdn-cgi/local/explorer/api/local/observability/query - run a read-only SQL query (SELECT/WITH only) over captured request traces and console logs. Tables: spans, logs (read attributes via json(attributes)). Example:
+    curl -X POST http://localhost:4173/cdn-cgi/local/explorer/api/local/observability/query -H 'Content-Type: application/json' -d '{"sql":"SELECT service, name, outcome, duration_ms FROM spans WHERE parent_id IS NULL LIMIT 20"}'
+  POST http://localhost:4173/cdn-cgi/local/explorer/api/local/observability/clear - clear all captured traces and logs
+If the routes above don't cover what you need, fetch the full OpenAPI schema (large - use only as a last resort):
+  GET http://localhost:4173/cdn-cgi/local/explorer/api - OpenAPI schema
+[wrangler:info] Ready on http://localhost:4173
+[wrangler:info] GET /login 200 OK (135ms)
+[wrangler:info] GET /_app/immutable/entry/start.BvTh6Qbl.js 200 OK (15ms)
+[wrangler:info] GET /_app/immutable/chunks/CG_L_2QK.js 200 OK (25ms)
+[wrangler:info] GET /_app/immutable/chunks/Bjzsh2-X.js 200 OK (25ms)
+[wrangler:info] GET /_app/immutable/entry/payload.DSmR2FwN.js 200 OK (26ms)
+[wrangler:info] GET /_app/immutable/chunks/DUTjbZNf.js 200 OK (26ms)
+[wrangler:info] GET /_app/immutable/chunks/BIQleC_n.js 200 OK (26ms)
+[wrangler:info] GET /_app/immutable/assets/0.CvGFLwcI.css 200 OK (10ms)
+[wrangler:info] GET /_app/immutable/chunks/BViUoL8Y.js 200 OK (10ms)
+[wrangler:info] GET /_app/immutable/nodes/3.D3o0aiV0.js 200 OK (16ms)
+[wrangler:info] GET /_app/immutable/nodes/19.BxDEALRi.js 200 OK (17ms)
+[wrangler:info] GET /_app/immutable/entry/app.BH-ZAT-v.js 200 OK (18ms)
+[wrangler:info] GET /_app/immutable/nodes/0.BjHUNJPs.js 200 OK (18ms)
+[wrangler:info] GET /_app/immutable/chunks/TUx3fDrk.js 200 OK (12ms)
+[wrangler:info] GET /_app/immutable/chunks/BI2g0wc4.js 200 OK (13ms)
+[wrangler:info] GET /_app/immutable/chunks/B-13ZyMB.js 200 OK (10ms)
+[wrangler:info] GET /favicon.svg 200 OK (10ms)
+[wrangler:info] GET /_app/immutable/nodes/1.DF1ehneR.js 200 OK (6ms)
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mCannot find base config file "$app/tsconfig"[0m [tsconfig.json]
+
+    tsconfig.json:2:12:
+[37m      2 │   "extends": [32m"$app/tsconfig"[37m,
+        ╵              [32m~~~~~~~~~~~~~~~[0m
+
+
+⎔ Reloading local server...
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:info] ✨ Parsed 2 valid header rules.
+⎔ Local server updated and ready
+⎔ Reloading local server...
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:info] ✨ Parsed 2 valid header rules.
+⎔ Local server updated and ready
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mBuild failed with 27 errors:[0m
+
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/index.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:1:30:
+  [37m      1 │ import { create_server } from [32m'../output/server/index.js'[37m;
+          ╵                               [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/0.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:16:22:
+  [37m      16 │     __memo(() => import([32m'../output/server/nodes/0.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/1.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:17:22:
+  [37m      17 │     __memo(() => import([32m'../output/server/nodes/1.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/2.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:18:22:
+  [37m      18 │     __memo(() => import([32m'../output/server/nodes/2.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/3.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:19:22:
+  [37m      19 │     __memo(() => import([32m'../output/server/nodes/3.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/4.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:20:22:
+  [37m      20 │     __memo(() => import([32m'../output/server/nodes/4.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/5.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:21:22:
+  [37m      21 │     __memo(() => import([32m'../output/server/nodes/5.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/6.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:22:22:
+  [37m      22 │     __memo(() => import([32m'../output/server/nodes/6.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/7.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:23:22:
+  [37m      23 │     __memo(() => import([32m'../output/server/nodes/7.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/8.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:24:22:
+  [37m      24 │     __memo(() => import([32m'../output/server/nodes/8.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/9.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:25:22:
+  [37m      25 │     __memo(() => import([32m'../output/server/nodes/9.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/10.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:26:22:
+  [37m      26 │     __memo(() => import([32m'../output/server/nodes/10.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/11.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:27:22:
+  [37m      27 │     __memo(() => import([32m'../output/server/nodes/11.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/12.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:28:22:
+  [37m      28 │     __memo(() => import([32m'../output/server/nodes/12.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/13.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:29:22:
+  [37m      29 │     __memo(() => import([32m'../output/server/nodes/13.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/14.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:30:22:
+  [37m      30 │     __memo(() => import([32m'../output/server/nodes/14.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/15.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:31:22:
+  [37m      31 │     __memo(() => import([32m'../output/server/nodes/15.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/16.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:32:22:
+  [37m      32 │     __memo(() => import([32m'../output/server/nodes/16.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/17.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:33:22:
+  [37m      33 │     __memo(() => import([32m'../output/server/nodes/17.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/18.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:34:22:
+  [37m      34 │     __memo(() => import([32m'../output/server/nodes/18.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/19.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:35:22:
+  [37m      35 │     __memo(() => import([32m'../output/server/nodes/19.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/20.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:36:22:
+  [37m      36 │     __memo(() => import([32m'../output/server/nodes/20.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/21.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:37:22:
+  [37m      37 │     __memo(() => import([32m'../output/server/nodes/21.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/22.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:38:22:
+  [37m      38 │     __memo(() => import([32m'../output/server/nodes/22.js'[37m)),
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/nodes/23.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:39:22:
+  [37m      39 │     __memo(() => import([32m'../output/server/nodes/23.js'[37m))
+           ╵                         [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/entries/endpoints/api/theme/_server.ts.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:57:33:
+  [37m      57 │ ...=> import([32m'../output/server/entries/endpoints/api/theme/_server[37m...
+           ╵              [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "../output/server/entries/endpoints/api/uebungen/_server.ts.js"[0m
+  
+      .svelte-kit/cloudflare-tmp/server.js:64:33:
+  [37m      64 │ ...=> import([32m'../output/server/entries/endpoints/api/uebungen/_ser[37m...
+           ╵              [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+  
+
+
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mBuild failed with 2 errors:[0m
+
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074"[0m
+  
+      .svelte-kit/output/server/chunks/env.js:1:20:
+  [37m      1 │ ...env } from [32m"file:///home/user/Training-Planner/node_modules/@sve[37m...
+          ╵               [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+    You can mark the path "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle.
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074"[0m
+  
+      .svelte-kit/output/server/chunks/ratelimit.js:2:20:
+  [37m      2 │ ...env } from [32m"file:///home/user/Training-Planner/node_modules/@sve[37m...
+          ╵               [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+    You can mark the path "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle.
+  
+  
+
+
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mBuild failed with 2 errors:[0m
+
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074"[0m
+  
+      .svelte-kit/output/server/chunks/env.js:1:20:
+  [37m      1 │ ...env } from [32m"file:///home/user/Training-Planner/node_modules/@sve[37m...
+          ╵               [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+    You can mark the path "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle.
+  
+  
+  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074"[0m
+  
+      .svelte-kit/output/server/chunks/ratelimit.js:2:20:
+  [37m      2 │ ...env } from [32m"file:///home/user/Training-Planner/node_modules/@sve[37m...
+          ╵               [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+  
+    You can mark the path "file:///home/user/Training-Planner/node_modules/@sveltejs/adapter-cloudflare/src/virtual-cloudflare-workers.js?7b4e48bf-2a7f-45c7-b66a-7016ba0f1074" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle.
+  
+  
+
+
+⎔ Reloading local server...
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:info] ✨ Parsed 2 valid header rules.
+⎔ Local server updated and ready
+⎔ Reloading local server...
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/Training-Planner/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:info] ✨ Parsed 2 valid header rules.
+⎔ Local server updated and ready
+🪵  Logs were written to "/root/.config/.wrangler/logs/wrangler-2026-11-30_17-07-17_523.log"

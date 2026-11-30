@@ -37,6 +37,21 @@ Systemcheck: `/status` zeigt, ob Datenbank und Video-Speicher erreichbar sind.
   (`src/lib/server/db/migrate.ts`). Dadurch braucht der automatische Deploy keine
   zusätzlichen Datenbank-Rechte.
 
+## Videos
+
+- **Die gesamte Videoverarbeitung läuft im Browser** (`src/lib/video/process.ts`), nie auf dem Server:
+  - Videos werden auf max. **1920×1080 (Hoch- oder Querformat) und 60 FPS** als **MP4 (H.264 + AAC)**
+    heruntergerechnet – mit WebCodecs über [Mediabunny](https://mediabunny.dev), als Fallback mit
+    ffmpeg.wasm. Kleinere Videos werden nie hochskaliert; passende Videos werden unverändert hochgeladen.
+  - Das Vorschaubild (JPEG) entsteht ebenfalls im Browser.
+- **Upload** in Teilen à 20 MB über `/api/videos/…` in den privaten R2-Bucket. Der Worker reicht die
+  Daten nur durch.
+- **Grenzen** stehen in `src/lib/video/limits.ts` (z. B. `MAX_VIDEO_BYTES = 200 MB`). Der Server prüft
+  vor dem Upload die Angaben, zählt während des Uploads die Bytes mit und liest danach nur die
+  **MP4-Kopfdaten** (Auflösung, FPS, Codec – ohne zu dekodieren). Zu große Videos werden gelöscht und
+  mit einer deutschen Fehlermeldung abgelehnt.
+- Abspielen nur über `/api/videos/[id]/datei` nach Rechteprüfung (mit Vorspulen/Range-Requests).
+
 ## Deployment
 
 Jeder Push auf den Branch `main` wird von Cloudflare automatisch gebaut und veröffentlicht

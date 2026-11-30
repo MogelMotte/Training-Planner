@@ -4,6 +4,9 @@ import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
+	// ffmpeg.wasm (Fallback ohne WebCodecs) startet einen eigenen Worker – nicht vorbündeln
+	optimizeDeps: { exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'] },
+	worker: { format: 'es' },
 	plugins: [
 		tailwindcss(),
 		sveltekit({

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { tick } from 'svelte';
-	import { ChevronDown, Trophy } from '@lucide/svelte';
+	import { ChevronDown, Trophy, Video } from '@lucide/svelte';
 	import FormError from './FormError.svelte';
 	import {
 		formatMs,
@@ -30,11 +30,13 @@
 	let {
 		runs,
 		writable,
-		form
+		form,
+		videoByRun = {}
 	}: {
 		runs: Run[];
 		writable: { id: string; name: string; tag: string }[];
 		form: { action?: string; message?: string; runId?: string } | null | undefined;
+		videoByRun?: Record<string, string>;
 	} = $props();
 
 	// --- Schnelleingabe ---------------------------------------------------------
@@ -324,6 +326,16 @@
 												? ` · ${WALL_PARTS[r.fall_part as keyof typeof WALL_PARTS]}`
 												: ''}
 										</span>
+									{/if}
+									{#if videoByRun[r.id]}
+										<a
+											href="/videos/{videoByRun[r.id]}"
+											class="grid size-7 place-items-center rounded-full bg-surface-2 text-text"
+											aria-label="Video zu Run {r.number}"
+											onclick={(e) => e.stopPropagation()}
+										>
+											<Video class="size-4" />
+										</a>
 									{/if}
 									{#if r.lane}<span class="text-xs text-muted">
 											{r.lane === 'links' ? 'L' : 'R'}

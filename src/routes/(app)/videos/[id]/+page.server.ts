@@ -1,0 +1,76 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { eventStyle } from '#lib/categories.ts';
+import { formatMs } from '#lib/runs.ts';
+import { db, videos } from '#lib/server/env.ts';
+import { userMessage } from '#lib/server/errors.ts';
+import { field } from '#lib/server/form.ts';
+import { requireUser } from '#lib/server/guard.ts';
+import { listEventRuns } from '#lib/server/repo/runs.ts';
+import {
+	canManageVideo,
+	canViewVideo,
+	deleteVideo,
+	getVideo,
+	linkRun
+} from '#lib/server/repo/videos.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals, url, params }) => {
+	const user = requireUser(locals, url);
+	const database = db();
+	const v = await getVideo(database, params.id);
+	if (!v || v.status !== 'ready' || !(await canViewVideo(database, user, v)))
+		error(404, 'Video nicht gefunden.');
+	const canManage = await canManageVideo(database, user, v);
+	const runs = (await listEventRuns(database, v.event_id)).filter(
+		(r) => r.athlete_id === v.athlete_id
+	);
+	const label = (r: (typeof runs)[number]) =>
+		`Run ${r.number} · ${r.status === 'valid' ? formatMs(r.time_ms) : r.status === 'fall' ? 'Fall' : 'Fehlstart'}`;
+	return {
+		video: {
+			id: v.id,
+			athlete: `${v.athlete_name}#${v.athlete_tag}`,
+			event_id: v.event_id,
+			event_date: v.event_date,
+			event_label:
+				v.event_title || eventStyle({ type: v.event_type, category: v.event_category }).label,
+			width: v.width,
+			height: v.height,
+			fps: v.fps,
+			duration_ms: v.duration_ms,
+			size_bytes: v.size_bytes,
+			thumb: !!v.thumb_key,
+			run_id: v.run_id
+		},
+		runs: runs.map((r) => ({ id: r.id, label: label(r) })),
+		canManage
+	};
+};
+
+export const actions: Actions = {
+	link: async ({ request, locals, params }) => {
+		const user = requireUser(locals);
+		const runId = field(await request.formData(), 'runId') || null;
+		try {
+			await linkRun(db(), user, params.id, runId);
+		} catch (err) {
+			const message = userMessage(err);
+			if (message) return fail(400, { message });
+			throw err;
+		}
+		return { linked: true };
+	},
+	delete: async ({ locals, params }) => {
+		const user = requireUser(locals);
+		let eventId: string;
+		try {
+			eventId = (await deleteVideo(db(), videos(), user, params.id)).event_id;
+		} catch (err) {
+			const message = userMessage(err);
+			if (message) return fail(400, { message });
+			throw err;
+		}
+		redirect(303, `/einheit/${eventId}?reiter=videos`);
+	}
+};

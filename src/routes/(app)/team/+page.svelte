@@ -7,7 +7,10 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Section from '#lib/components/Section.svelte';
 	import { formatRelative } from '#lib/format.ts';
+	import { formatBytes } from '#lib/video/limits.ts';
 	import type { PageProps } from './$types';
+
+	const FREE_BYTES = 10 * 1024 * 1024 * 1024;
 
 	let { data, form }: PageProps = $props();
 
@@ -109,6 +112,24 @@
 				</ul>
 			</Section>
 		{/if}
+
+		<!-- Speicher -->
+		<Section title="Video-Speicher">
+			<p class="text-sm">
+				Deine Gruppen: <strong class="time">{formatBytes(data.storage.bytes)}</strong>
+				<span class="text-muted">({data.storage.count} Videos)</span>
+			</p>
+			<div class="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
+				<div
+					class="h-full rounded-full bg-accent"
+					style="width: {Math.min(100, (data.storage.total / FREE_BYTES) * 100)}%"
+				></div>
+			</div>
+			<p class="mt-1 text-xs text-muted">
+				Gesamte App: {formatBytes(data.storage.total)} von {formatBytes(FREE_BYTES)} kostenlosem Speicher
+				(Cloudflare R2). Danach ca. 1,5 Cent pro GB und Monat.
+			</p>
+		</Section>
 
 		<!-- Gruppen -->
 		<Section title="Gruppen">

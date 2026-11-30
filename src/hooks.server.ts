@@ -8,7 +8,15 @@ import {
 import { ensureMigrated } from '#lib/server/db/migrate.ts';
 import { db } from '#lib/server/env.ts';
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 export const handle: Handle = async ({ event, resolve }) => {
+	// Schutz vor Cross-Site-Anfragen auf die JSON-API (Formulare prüft SvelteKit selbst)
+	if (event.url.pathname.startsWith('/api/') && !SAFE_METHODS.has(event.request.method)) {
+		const origin = event.request.headers.get('origin');
+		if (origin !== event.url.origin) return new Response('Forbidden', { status: 403 });
+	}
+
 	const database = db();
 	await ensureMigrated(database);
 

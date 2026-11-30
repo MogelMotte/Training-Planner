@@ -19,8 +19,9 @@ import {
 	updateRun
 } from '#lib/server/repo/runs.ts';
 import { findUserById } from '#lib/server/repo/users.ts';
+import { canUploadVideoFor, listEventVideos } from '#lib/server/repo/videos.ts';
 import { field } from '#lib/server/form.ts';
-import { parseSeconds } from '#lib/runs.ts';
+import { formatMs, parseSeconds } from '#lib/runs.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
@@ -53,9 +54,34 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		for (const a of candidates)
 			if (await canWriteRunFor(database, user, ev, a.id)) writable.push(a);
 
+	// Videos (nur Trainings)
+	const isTraining = ev.type === 'training';
+	const videoRows = isTraining ? await listEventVideos(database, ev.id) : [];
+	const videoUploaders: { id: string; name: string; tag: string }[] = [];
+	if (isTraining)
+		for (const a of candidates)
+			if (await canUploadVideoFor(database, user, ev.id, a.id)) videoUploaders.push(a);
+	const runLabel = new Map(
+		runs.map((r) => [
+			r.id,
+			`Run ${r.number} · ${r.status === 'valid' ? formatMs(r.time_ms) : r.status === 'fall' ? 'Fall' : 'Fehlstart'}`
+		])
+	);
+	const videoList = videoRows.map((v) => ({
+		id: v.id,
+		athlete_name: v.athlete_name,
+		thumb_key: v.thumb_key,
+		duration_ms: v.duration_ms,
+		event_date: v.event_date,
+		run_id: v.run_id,
+		run_label: v.run_id ? (runLabel.get(v.run_id) ?? null) : null
+	}));
+
 	return {
 		runs,
 		writable,
+		videos: videoList,
+		videoUploaders,
 		event: {
 			id: ev.id,
 			type: ev.type,

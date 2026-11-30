@@ -13,6 +13,7 @@ import {
 	getVideo,
 	linkRun
 } from '#lib/server/repo/videos.ts';
+import { runLabel, videoFileName } from '#lib/video/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
@@ -41,7 +42,9 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 			duration_ms: v.duration_ms,
 			size_bytes: v.size_bytes,
 			thumb: !!v.thumb_key,
-			run_id: v.run_id
+			run_id: v.run_id,
+			run_label: runLabel(v.run_number, v.run_status, v.run_time_ms),
+			file_name: videoFileName(v)
 		},
 		runs: runs.map((r) => ({ id: r.id, label: label(r) })),
 		canManage

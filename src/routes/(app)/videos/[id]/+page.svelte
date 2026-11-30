@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { ArrowLeft, CalendarDays, Trash2 } from '@lucide/svelte';
+	import { onMount } from 'svelte';
+	import { ArrowLeft, CalendarDays, Download, Share2, Trash2 } from '@lucide/svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import { labelShortDate } from '#lib/dates.ts';
 	import { formatBytes, formatDuration } from '#lib/video/limits.ts';
@@ -8,6 +9,36 @@
 
 	let { data, form }: PageProps = $props();
 	const v = $derived(data.video);
+
+	// „An App senden“: Teilen-Menü des Handys (z. B. Analyse-App, Fotos, AirDrop, WhatsApp)
+	let canShareFiles = $state(false);
+	let sharing = $state(false);
+	let shareError = $state('');
+	onMount(() => {
+		try {
+			canShareFiles =
+				typeof navigator.canShare === 'function' &&
+				navigator.canShare({ files: [new File([''], 'x.mp4', { type: 'video/mp4' })] });
+		} catch {
+			canShareFiles = false;
+		}
+	});
+
+	async function share() {
+		sharing = true;
+		shareError = '';
+		try {
+			const res = await fetch(`/api/videos/${v.id}/datei`);
+			if (!res.ok) throw new Error();
+			const file = new File([await res.blob()], v.file_name, { type: 'video/mp4' });
+			await navigator.share({ files: [file], title: v.file_name });
+		} catch (err) {
+			if (!(err instanceof DOMException && err.name === 'AbortError'))
+				shareError = 'Teilen hat nicht geklappt. Nutze stattdessen „Herunterladen“.';
+		} finally {
+			sharing = false;
+		}
+	}
 </script>
 
 <svelte:head><title>Video · {v.athlete} · Speed Planner</title></svelte:head>
@@ -55,6 +86,24 @@
 			<p class="time">{formatBytes(v.size_bytes)}</p>
 		</div>
 	</div>
+
+	<div class="grid gap-2 {canShareFiles ? 'grid-cols-2' : 'grid-cols-1'}">
+		<a href="/api/videos/{v.id}/datei?download=1" download={v.file_name} class="btn-primary">
+			<Download class="size-5" /> Herunterladen
+		</a>
+		{#if canShareFiles}
+			<button type="button" class="btn-secondary" onclick={share} disabled={sharing}>
+				<Share2 class="size-5" />
+				{sharing ? 'Wird vorbereitet …' : 'An App senden'}
+			</button>
+		{/if}
+	</div>
+	<p class="-mt-2 text-xs text-muted">
+		Originaldatei (MP4) zum Analysieren in einer anderen App{v.run_label
+			? ` · ${v.run_label}`
+			: ''}.
+	</p>
+	<FormError message={shareError} />
 
 	<FormError message={form?.message} />
 

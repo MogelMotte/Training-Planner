@@ -13,13 +13,13 @@
 	"observability": {
 		"enabled": true
 	},
-	// D1-Datenbank: Die database_id wird nach dem Anlegen im Cloudflare-Dashboard hier eingetragen.
+	// D1-Datenbank (im Cloudflare-Dashboard angelegt, Region Western Europe).
 	// Die Migrationen in ./migrations werden beim ersten Request automatisch von der App eingespielt.
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "training-planner-db",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "96bd6221-8917-4af7-80ed-234dd5412902",
 			"migrations_dir": "migrations"
 		}
 	],

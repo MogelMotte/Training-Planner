@@ -1,9 +1,17 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { Users } from '@lucide/svelte';
 	import { navItems } from '#lib/nav.ts';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
+
+	const sideItems = $derived(
+		data.user.role === 'coach'
+			? [...navItems, { href: '/team', label: 'Team', icon: Users }]
+			: [...navItems]
+	);
+	const badgeFor = (href: string) => (href === '/profil' ? data.badge : 0);
 
 	const isActive = (href: string) =>
 		page.url.pathname === href || page.url.pathname.startsWith(href + '/');
@@ -19,11 +27,11 @@
 			<span class="text-lg font-extrabold tracking-tight">Speed Planner</span>
 		</a>
 		<nav class="flex flex-col gap-1">
-			{#each navItems as item (item.href)}
+			{#each sideItems as item (item.href)}
 				{@const Icon = item.icon}
 				<a
 					href={item.href}
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium transition {isActive(
+					class="relative flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium transition {isActive(
 						item.href
 					)
 						? 'bg-accent/15 text-accent'
@@ -32,6 +40,13 @@
 				>
 					<Icon class="size-5" />
 					{item.label}
+					{#if badgeFor(item.href)}
+						<span
+							class="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-contrast"
+						>
+							{badgeFor(item.href)}
+						</span>
+					{/if}
 				</a>
 			{/each}
 		</nav>
@@ -60,7 +75,17 @@
 						: 'text-muted'}"
 					aria-current={isActive(item.href) ? 'page' : undefined}
 				>
-					<Icon class="size-6" strokeWidth={isActive(item.href) ? 2.4 : 1.8} />
+					<span class="relative">
+						<Icon class="size-6" strokeWidth={isActive(item.href) ? 2.4 : 1.8} />
+						{#if badgeFor(item.href)}
+							<span
+								class="absolute -top-1.5 -right-2.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-[10px] leading-5 font-bold text-accent-contrast"
+								aria-label="{badgeFor(item.href)} neu"
+							>
+								{badgeFor(item.href)}
+							</span>
+						{/if}
+					</span>
 					{item.label}
 				</a>
 			</li>

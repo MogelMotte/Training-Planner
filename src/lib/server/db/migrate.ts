@@ -19,7 +19,8 @@ export const migrations = Object.entries(files)
 
 let done: Promise<void> | null = null;
 
-export function ensureMigrated(db: D1Database): Promise<void> {
+export function ensureMigrated(db: D1Database, opts?: { force?: boolean }): Promise<void> {
+	if (opts?.force) return runMigrations(db);
 	if (!done) {
 		done = runMigrations(db).catch((err) => {
 			done = null; // beim nächsten Request erneut versuchen

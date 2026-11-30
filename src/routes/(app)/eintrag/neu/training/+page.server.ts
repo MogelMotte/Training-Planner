@@ -10,11 +10,15 @@ import {
 	getEvent,
 	getEventExercises
 } from '#lib/server/repo/events.ts';
-import { parseTrainingForm, trainingFormOptions } from '#lib/server/training-form.ts';
+import {
+	calendarAudience,
+	parseTrainingForm,
+	trainingFormOptions
+} from '#lib/server/training-form.ts';
 import type { TrainingValues } from '#lib/training.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const coach = requireCoach(locals, url);
 	const database = db();
 	const dateParam = url.searchParams.get('datum') ?? '';
@@ -33,13 +37,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		coach,
 		copyExercises.map((e) => e.exercise_id)
 	);
-	const groupParam = url.searchParams.get('gruppe');
-	const defaultGroup =
-		options.groups.find((g) => g.id === (copy?.group_id ?? groupParam))?.id ??
-		(copy ? null : (options.groups[0]?.id ?? null));
+	const preset = copy
+		? {
+				groupId: options.groups.find((g) => g.id === copy.group_id)?.id ?? null,
+				allAthletes: copy.all_athletes === 1,
+				athleteIds: copyAthletes.map((a) => a.id)
+			}
+		: calendarAudience(options, url, cookies);
 
 	const values: TrainingValues = {
-		groupId: defaultGroup,
+		groupId: preset.groupId,
 		category: copy?.category ?? '',
 		title: copy?.title ?? '',
 		location: copy?.location ?? '',
@@ -47,8 +54,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		startTime: copy?.start_time ?? '',
 		endTime: copy?.end_time ?? '',
 		plan: copy?.plan ?? '',
-		allAthletes: copy ? copy.all_athletes === 1 : !!defaultGroup,
-		athleteIds: copyAthletes.map((a) => a.id),
+		allAthletes: preset.allAthletes,
+		athleteIds: preset.athleteIds,
 		exercises: copyExercises.map((e) => ({
 			exerciseId: e.exercise_id,
 			sets: e.sets,

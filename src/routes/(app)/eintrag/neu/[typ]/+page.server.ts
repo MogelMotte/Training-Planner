@@ -6,11 +6,11 @@ import { db } from '#lib/server/env.ts';
 import { userMessage } from '#lib/server/errors.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { createEntry } from '#lib/server/repo/entries.ts';
-import { audienceOptions } from '#lib/server/training-form.ts';
+import { audienceOptions, calendarAudience } from '#lib/server/training-form.ts';
 import type { EntryValues } from '#lib/training.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url, params }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies, params }) => {
 	const user = requireUser(locals, url);
 	const type = entryTypeFromSlug(params.typ);
 	if (!type) error(404, 'Unbekannter Eintragstyp.');
@@ -21,9 +21,12 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 	const date = isISODate(d) ? d : todayISO();
 	const audience =
 		user.role === 'coach' ? await audienceOptions(db(), user) : { groups: [], connected: [] };
-	const groupId = audience.groups[0]?.id ?? null;
+	const preset =
+		user.role === 'coach'
+			? calendarAudience(audience, url, cookies)
+			: { groupId: null, allAthletes: false, athleteIds: [] };
 	const values: EntryValues = {
-		groupId,
+		groupId: preset.groupId,
 		title: '',
 		location: '',
 		date,
@@ -31,8 +34,8 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		startTime: '',
 		endTime: '',
 		note: '',
-		allAthletes: !!groupId,
-		athleteIds: [],
+		allAthletes: preset.allAthletes,
+		athleteIds: preset.athleteIds,
 		isPrivate: false,
 		absenceKind: ''
 	};

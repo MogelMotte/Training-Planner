@@ -7,7 +7,7 @@
 	let { data }: PageProps = $props();
 
 	const isCoach = $derived(data.role === 'coach');
-	const q = $derived(`?datum=${data.date}`);
+	const q = $derived(data.query);
 	const types = $derived(ENTRY_TYPE_KEYS.filter((k) => k !== 'absence' || !isCoach));
 	const TrainingIcon = CATEGORIES.wand.icon;
 </script>

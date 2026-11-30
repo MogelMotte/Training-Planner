@@ -5,23 +5,23 @@ import { userMessage } from '#lib/server/errors.ts';
 import { requireCoach } from '#lib/server/guard.ts';
 import { parsePhaseForm } from '#lib/server/phase-form.ts';
 import { createPhase } from '#lib/server/repo/phases.ts';
-import { audienceOptions } from '#lib/server/training-form.ts';
+import { audienceOptions, calendarAudience } from '#lib/server/training-form.ts';
 import type { PhaseValues } from '#lib/training.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const coach = requireCoach(locals, url);
 	const d = url.searchParams.get('datum') ?? '';
 	const start = isISODate(d) ? d : todayISO();
 	const audience = await audienceOptions(db(), coach);
-	const groupId = audience.groups[0]?.id ?? null;
+	const preset = calendarAudience(audience, url, cookies);
 	const values: PhaseValues = {
-		groupId,
+		groupId: preset.groupId,
 		type: '',
 		startDate: start,
 		endDate: addDays(start, 27),
-		allAthletes: !!groupId,
-		athleteIds: [],
+		allAthletes: preset.allAthletes,
+		athleteIds: preset.athleteIds,
 		note: ''
 	};
 	return { values, ...audience };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AudiencePicker from './AudiencePicker.svelte';
 	import { enhance } from '$app/forms';
 	import { CalendarPlus, Plus, Trash2, X } from '@lucide/svelte';
 	import { CATEGORIES, CATEGORY_KEYS } from '#lib/categories.ts';
@@ -90,17 +91,7 @@
 		row.restUnit = unitFor(d.restSeconds);
 	}
 
-	const group = $derived(groups.find((g) => g.id === v.groupId) ?? null);
-	const athleteOptions = $derived(group ? group.athletes : connected);
 	const isKraft = $derived(v.category === 'kraft');
-
-	// Beim Gruppenwechsel ungültige Auswahl entfernen
-	function onGroupChange() {
-		const ids = new Set(athleteOptions.map((a) => a.id));
-		v.athleteIds = v.athleteIds.filter((id) => ids.has(id));
-		if (!v.groupId) v.allAthletes = false;
-		else if (!v.athleteIds.length) v.allAthletes = true;
-	}
 
 	function addRow() {
 		const last = rows.at(-1);
@@ -187,23 +178,15 @@
 >
 	<FormError message={error} />
 
-	{#if mode === 'create'}
-		<div>
-			<label class="label" for="groupId">Für</label>
-			<select
-				class="input"
-				id="groupId"
-				name="groupId"
-				bind:value={v.groupId}
-				onchange={onGroupChange}
-			>
-				{#each groups as g (g.id)}<option value={g.id}>Gruppe „{g.name}“</option>{/each}
-				<option value={null}>Einzeltraining (ohne Gruppe)</option>
-			</select>
-		</div>
-	{:else if group}
-		<p class="text-sm text-muted">Gruppe „{group.name}“</p>
-	{/if}
+	<AudiencePicker
+		{groups}
+		{connected}
+		canChangeGroup={mode === 'create'}
+		noGroupLabel="Einzeltraining (ohne Gruppe)"
+		bind:groupId={v.groupId}
+		bind:allAthletes={v.allAthletes}
+		bind:athleteIds={v.athleteIds}
+	/>
 
 	<!-- Kategorie -->
 	<fieldset>
@@ -279,55 +262,6 @@
 			bind:value={v.location}
 		/>
 	</div>
-
-	<!-- Athlet:innen -->
-	<fieldset>
-		<legend class="label">Athlet:innen</legend>
-		{#if group}
-			<label
-				class="mb-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-surface-2 px-3"
-			>
-				<input
-					type="checkbox"
-					class="size-5 rounded border-border bg-surface text-accent focus:ring-accent"
-					bind:checked={v.allAthletes}
-				/>
-				<span class="font-medium">Alle in der Gruppe</span>
-			</label>
-			<input type="hidden" name="allAthletes" value={v.allAthletes ? '1' : '0'} />
-		{/if}
-		{#if !v.allAthletes}
-			{#if athleteOptions.length}
-				<div class="flex flex-wrap gap-2">
-					{#each athleteOptions as a (a.id)}
-						<label
-							class="flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm font-medium transition has-checked:border-accent has-checked:bg-accent/15 has-checked:text-accent {v.athleteIds.includes(
-								a.id
-							)
-								? ''
-								: 'border-border'}"
-						>
-							<input
-								type="checkbox"
-								class="sr-only"
-								name="athleteIds"
-								value={a.id}
-								bind:group={v.athleteIds}
-							/>
-							{a.label.split('#')[0]}<span class="text-muted">#{a.label.split('#')[1]}</span>
-						</label>
-					{/each}
-				</div>
-			{:else}
-				<p class="text-sm text-muted">
-					{group
-						? 'In dieser Gruppe sind noch keine Athlet:innen.'
-						: 'Du bist noch mit keinen Athlet:innen verbunden.'}
-					<a href="/team" class="text-accent underline">Zum Team</a>
-				</p>
-			{/if}
-		{/if}
-	</fieldset>
 
 	<!-- Kraft: Übungen -->
 	{#if isKraft}

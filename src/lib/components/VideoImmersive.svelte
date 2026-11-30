@@ -3,7 +3,7 @@
 	 * Vollbild-Videoansicht fürs Handy (wie bei Social-Media-Apps):
 	 * Das Video füllt den Bildschirm, Details liegen in einem Panel, das man hoch- und runterziehen kann.
 	 */
-	import { ArrowLeft, Pause, Play, Volume2, VolumeX } from '@lucide/svelte';
+	import { ArrowLeft, Pause, Play, ScanSearch, Volume2, VolumeX } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -12,6 +12,7 @@
 		title,
 		subtitle,
 		backHref,
+		analyseHref,
 		peek,
 		children
 	}: {
@@ -20,6 +21,8 @@
 		title: string;
 		subtitle: string;
 		backHref: string;
+		/** Link zur Videoanalyse (Bild für Bild, Zeichnen, Stoppuhr) */
+		analyseHref?: string;
 		/** Immer sichtbarer Teil des Panels (z. B. Zeit und Reaktion) */
 		peek: Snippet;
 		/** Weitere Details, sichtbar wenn das Panel hochgezogen ist */
@@ -163,6 +166,14 @@
 			<p class="truncate font-extrabold">{title}</p>
 			<p class="truncate text-sm text-white/70">{subtitle}</p>
 		</div>
+		{#if analyseHref}
+			<a
+				href={analyseHref}
+				class="mt-1 mr-1 flex min-h-10 items-center gap-1.5 rounded-full bg-white px-3.5 text-sm font-bold text-black shadow-lg"
+			>
+				<ScanSearch class="size-4" /> Analyse
+			</a>
+		{/if}
 	</div>
 
 	<!-- Steuerung direkt über dem Panel -->

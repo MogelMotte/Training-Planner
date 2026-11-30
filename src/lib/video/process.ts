@@ -459,3 +459,34 @@ export async function filmstrip(file: Blob, count: number, height = 96): Promise
 		input.dispose();
 	}
 }
+
+/**
+ * Einzelbilder aus einer Videodatei holen (für die Vorschau beim Zuschneiden).
+ * `get(sek)` liefert das Bild an dieser Stelle (Zeit wie im <video>-Element).
+ * Gibt null zurück, wenn der Browser das Video nicht selbst dekodieren kann.
+ */
+export async function frameReader(file: Blob, maxSide = 720) {
+	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		if (!track || !(await track.canDecode())) {
+			input.dispose();
+			return null;
+		}
+		const start = await track.getFirstTimestamp();
+		const portrait = track.displayHeight > track.displayWidth;
+		const sink = new CanvasSink(
+			track,
+			portrait
+				? { height: Math.min(maxSide, track.displayHeight) }
+				: { width: Math.min(maxSide, track.displayWidth) }
+		);
+		return {
+			get: async (sec: number) => (await sink.getCanvas(start + Math.max(0, sec)))?.canvas ?? null,
+			dispose: () => input.dispose()
+		};
+	} catch {
+		input.dispose();
+		return null;
+	}
+}

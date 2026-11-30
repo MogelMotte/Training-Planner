@@ -6,7 +6,8 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import VideoCard from '#lib/components/VideoCard.svelte';
 	import { labelFullDate, labelShortDate } from '#lib/dates.ts';
-	import { groupByAthlete, groupByTraining } from '#lib/video/group.ts';
+	import VideoSortBar from '#lib/components/VideoSortBar.svelte';
+	import { groupByAthlete, groupByTraining, sortByTime, type VideoSort } from '#lib/video/group.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -22,6 +23,9 @@
 	const active = $derived(!!(data.filters.athleteId || data.filters.from || data.filters.to));
 	const byTraining = $derived(groupByTraining(data.videos));
 	const byAthlete = $derived(groupByAthlete(data.videos));
+	let sort = $state<VideoSort>('gruppiert');
+	let targetMs = $state<number | null>(null);
+	const sorted = $derived(sort === 'gruppiert' ? [] : sortByTime(data.videos, sort, targetMs));
 </script>
 
 <svelte:head><title>Videos · Speed Planner</title></svelte:head>
@@ -92,6 +96,10 @@
 		{/if}
 	</div>
 
+	{#if data.videos.length}
+		<VideoSortBar bind:sort bind:targetMs groupedLabel="Nach Gruppierung" />
+	{/if}
+
 	{#if !data.videos.length}
 		<EmptyState
 			icon={Video}
@@ -100,6 +108,19 @@
 				? 'Für diese Filter gibt es keine Videos.'
 				: 'Lade Videos in einer Trainingseinheit im Reiter „Videos“ hoch.'}
 		/>
+	{:else if sort !== 'gruppiert'}
+		<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+			{#each sorted as v (v.id)}
+				<VideoCard
+					id={v.id}
+					hasThumb={v.has_thumb}
+					durationMs={v.duration_ms}
+					title="{v.athlete_name} · {labelShortDate(v.event_date)}"
+					subtitle={v.run_label ?? 'Ohne Run'}
+					highlight={v.is_mine}
+				/>
+			{/each}
+		</div>
 	{:else if data.filters.groupBy === 'training'}
 		{#each byTraining as g (g.key)}
 			<section class="flex flex-col gap-2">

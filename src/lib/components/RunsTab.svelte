@@ -63,20 +63,62 @@
 	};
 
 	// --- Liste nach Athlet:in -------------------------------------------------------
+	/** Feste Farbreihenfolge für Athlet:innen (geprüfte Palette, ohne Orange = Akzentfarbe) */
+	const ATHLETE_COLORS = [
+		'#338ced',
+		'#00a888',
+		'#d28e05',
+		'#e24d8b',
+		'#0aac23',
+		'#9887ef',
+		'#eb6263'
+	];
+
 	const byAthlete = $derived.by(() => {
-		const groups: { id: string; label: string; runs: Run[]; best: number | null }[] = [];
+		const groups: {
+			id: string;
+			name: string;
+			label: string;
+			runs: Run[];
+			best: number | null;
+			avg: number | null;
+			falls: number;
+			color: string;
+		}[] = [];
 		for (const r of runs) {
 			let g = groups.find((x) => x.id === r.athlete_id);
 			if (!g) {
-				g = { id: r.athlete_id, label: `${r.athlete_name}#${r.athlete_tag}`, runs: [], best: null };
+				g = {
+					id: r.athlete_id,
+					name: r.athlete_name,
+					label: `${r.athlete_name}#${r.athlete_tag}`,
+					runs: [],
+					best: null,
+					avg: null,
+					falls: 0,
+					color: ATHLETE_COLORS[groups.length % ATHLETE_COLORS.length]
+				};
 				groups.push(g);
 			}
 			g.runs.push(r);
+			if (r.status === 'fall') g.falls++;
 			if (r.status === 'valid' && r.time_ms !== null && (g.best === null || r.time_ms < g.best))
 				g.best = r.time_ms;
 		}
+		for (const g of groups) {
+			const t = g.runs
+				.filter((r) => r.status === 'valid' && r.time_ms !== null)
+				.map((r) => r.time_ms!);
+			g.avg = t.length ? Math.round(t.reduce((x, y) => x + y, 0) / t.length) : null;
+		}
 		return groups;
 	});
+
+	/** Rangliste des Tages: schnellste Bestzeit zuerst, ohne gültigen Run am Ende */
+	const ranking = $derived(
+		[...byAthlete].sort((a, b) => (a.best ?? Infinity) - (b.best ?? Infinity))
+	);
+	const initials = (name: string) => name.slice(0, 2).toUpperCase();
 
 	// --- Bearbeiten -----------------------------------------------------------------
 	let editing = $state<string | null>(null);
@@ -178,11 +220,11 @@
 					<span class="label mb-0">Laufzeit (s)</span>
 					<input
 						bind:this={timeInput}
-						class="time h-16 input text-center text-3xl font-bold"
+						class="time h-16 input text-center text-3xl font-bold placeholder:text-muted/30!"
 						name="time"
 						inputmode="decimal"
 						autocomplete="off"
-						placeholder="5.130"
+						placeholder="0.000"
 						bind:value={time}
 						enterkeyhint="next"
 						onkeydown={(e) => {
@@ -198,11 +240,11 @@
 				<span class="label mb-0">Reaktion (s)</span>
 				<input
 					bind:this={reactionInput}
-					class="time h-16 input text-center text-3xl font-bold"
+					class="time h-16 input text-center text-3xl font-bold placeholder:text-muted/30!"
 					name="reaction"
 					inputmode="decimal"
 					autocomplete="off"
-					placeholder="0.152"
+					placeholder="0.000"
 					bind:value={reaction}
 					enterkeyhint="done"
 				/>
@@ -275,16 +317,84 @@
 <!-- Alle Runs der Einheit -->
 {#if byAthlete.length}
 	<div class="flex flex-col gap-3">
-		{#each byAthlete as g (g.id)}
+		{#if byAthlete.length > 1}
 			<section class="overflow-hidden card">
-				<header class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-					<p class="truncate font-bold">{g.label}</p>
-					<p class="shrink-0 text-right text-sm text-muted">
-						Tagesbestzeit <span class="time ml-1 text-base font-bold text-text">
-							{formatMs(g.best)}
-						</span>
-					</p>
+				<h2 class="px-4 pt-3 pb-1 text-sm font-bold">Rangliste heute</h2>
+				<table class="w-full text-sm">
+					<thead class="text-left text-xs text-muted">
+						<tr>
+							<th class="py-1.5 pl-4 font-medium">Athlet:in</th>
+							<th class="px-2 py-1.5 text-right font-medium">Best</th>
+							<th class="px-2 py-1.5 text-right font-medium">Ø</th>
+							<th class="py-1.5 pr-4 text-right font-medium">Runs</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each ranking as g, i (g.id)}
+							<tr class="border-t border-border">
+								<td class="py-2 pl-4">
+									<a href="#athlet-{g.id}" class="flex items-center gap-2 font-semibold">
+										<span class="time w-4 text-xs text-muted">{g.best === null ? '–' : i + 1}</span>
+										<span
+											class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white"
+											style="background-color: {g.color}"
+										>
+											{initials(g.name)}
+										</span>
+										<span class="truncate">{g.name}</span>
+									</a>
+								</td>
+								<td
+									class="time px-2 py-2 text-right font-bold {i === 0 && g.best !== null
+										? 'text-accent'
+										: ''}"
+								>
+									{formatMs(g.best)}
+								</td>
+								<td class="time px-2 py-2 text-right text-muted">{formatMs(g.avg)}</td>
+								<td class="time py-2 pr-4 text-right text-muted">
+									{g.runs.length}{#if g.falls}<span class="text-amber-500">
+											· {g.falls} F
+										</span>{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+		{/if}
+
+		{#each byAthlete as g (g.id)}
+			<section
+				id="athlet-{g.id}"
+				class="scroll-mt-40 overflow-hidden card border-l-4"
+				style="border-left-color: {g.color}"
+			>
+				<header class="flex items-center gap-3 border-b border-border px-4 py-3">
+					<span
+						class="grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white"
+						style="background-color: {g.color}"
+					>
+						{initials(g.name)}
+					</span>
+					<div class="min-w-0 flex-1">
+						<p class="truncate font-bold">{g.label}</p>
+						<p class="text-xs text-muted">
+							{g.runs.length} Run{g.runs.length === 1 ? '' : 's'}{g.falls
+								? ` · ${g.falls} Fall`
+								: ''}{g.avg !== null ? ` · Ø ${formatMs(g.avg)}` : ''}
+						</p>
+					</div>
+					<div class="text-right">
+						<p class="text-[11px] text-muted">Tagesbestzeit</p>
+						<p class="time text-lg font-extrabold">{formatMs(g.best)}</p>
+					</div>
 				</header>
+				<div class="flex gap-3 bg-surface-2/50 px-4 py-1.5 text-[11px] font-medium text-muted">
+					<span class="w-8">Run</span><span class="w-16">Zeit</span><span class="w-14">
+						Reaktion
+					</span>
+				</div>
 				<ul>
 					{#each g.runs as r (r.id)}
 						<li class="border-b border-border last:border-0">

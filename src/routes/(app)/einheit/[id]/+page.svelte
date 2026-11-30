@@ -15,7 +15,8 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RunsTab from '#lib/components/RunsTab.svelte';
 	import VideoCard from '#lib/components/VideoCard.svelte';
-	import { groupByAthlete } from '#lib/video/group.ts';
+	import VideoSortBar from '#lib/components/VideoSortBar.svelte';
+	import { groupByAthlete, sortByTime, type VideoSort } from '#lib/video/group.ts';
 	import VideoUploader from '#lib/components/VideoUploader.svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import { eventTime } from '#lib/calendar.ts';
@@ -43,6 +44,9 @@
 			? page.url.searchParams.get('reiter')!
 			: 'plan'
 	);
+
+	let videoSort = $state<VideoSort>('gruppiert');
+	let videoTarget = $state<number | null>(null);
 
 	const confirmDelete = (e: SubmitEvent) => {
 		if (!confirm('Diesen Eintrag wirklich löschen?')) e.preventDefault();
@@ -229,23 +233,42 @@
 				<VideoUploader eventId={ev.id} athletes={data.videoUploaders} runs={data.runs} />
 			{/if}
 			{#if data.videos.length}
-				{#each groupByAthlete(data.videos) as g (g.key)}
-					<section class="flex flex-col gap-2">
-						<h2 class="flex items-baseline justify-between font-bold">
-							{g.label}<span class="text-xs font-normal text-muted">{g.videos.length}</span>
-						</h2>
-						<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-							{#each g.videos as v (v.id)}
-								<VideoCard
-									id={v.id}
-									hasThumb={v.has_thumb}
-									durationMs={v.duration_ms}
-									title={v.run_label ?? 'Ohne Run'}
-								/>
-							{/each}
-						</div>
-					</section>
-				{/each}
+				<VideoSortBar
+					bind:sort={videoSort}
+					bind:targetMs={videoTarget}
+					groupedLabel="Nach Athlet:in"
+				/>
+				{#if videoSort === 'gruppiert'}
+					{#each groupByAthlete(data.videos) as g (g.key)}
+						<section class="flex flex-col gap-2">
+							<h2 class="flex items-baseline justify-between font-bold">
+								{g.label}<span class="text-xs font-normal text-muted">{g.videos.length}</span>
+							</h2>
+							<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+								{#each g.videos as v (v.id)}
+									<VideoCard
+										id={v.id}
+										hasThumb={v.has_thumb}
+										durationMs={v.duration_ms}
+										title={v.run_label ?? 'Ohne Run'}
+									/>
+								{/each}
+							</div>
+						</section>
+					{/each}
+				{:else}
+					<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+						{#each sortByTime(data.videos, videoSort, videoTarget) as v (v.id)}
+							<VideoCard
+								id={v.id}
+								hasThumb={v.has_thumb}
+								durationMs={v.duration_ms}
+								title={v.athlete_name}
+								subtitle={v.run_label ?? 'Ohne Run'}
+							/>
+						{/each}
+					</div>
+				{/if}
 			{:else}
 				<EmptyState
 					icon={Video}

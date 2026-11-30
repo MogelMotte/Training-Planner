@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupByAthlete, groupByTraining, type ListedVideo } from './group.ts';
+import { groupByAthlete, groupByTraining, sortByTime, type ListedVideo } from './group.ts';
 
 const v = (
 	id: string,
@@ -37,5 +37,32 @@ describe('Videos gruppieren', () => {
 		const g = groupByAthlete(list);
 		expect(g.map((x) => x.label)).toEqual(['Leo', 'Mia']);
 		expect(g[1].videos.map((x) => x.id)).toEqual(['4', '3', '1']);
+	});
+});
+
+describe('Videos nach Zeit sortieren', () => {
+	const t = (id: string, ms: number | null, status = 'valid') => ({
+		id,
+		created_at: 1,
+		run_status: ms === null ? null : status,
+		run_time_ms: ms
+	});
+	const list = [t('a', 6100), t('b', null), t('c', 5200), t('d', 5900, 'fall'), t('e', 5450)];
+
+	it('schnellste und langsamste zuerst, ohne Zeit am Ende', () => {
+		expect(sortByTime(list, 'schnell', null).map((v) => v.id)).toEqual(['c', 'e', 'a', 'b', 'd']);
+		expect(
+			sortByTime(list, 'langsam', null)
+				.map((v) => v.id)
+				.slice(0, 3)
+		).toEqual(['a', 'e', 'c']);
+	});
+
+	it('am nächsten an einer Zielzeit', () => {
+		expect(
+			sortByTime(list, 'naehe', 5400)
+				.map((v) => v.id)
+				.slice(0, 3)
+		).toEqual(['e', 'c', 'a']);
 	});
 });

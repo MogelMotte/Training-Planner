@@ -49,6 +49,6 @@
 	</div>
 	<div class="flex flex-col gap-0.5 p-2.5">
 		<p class="truncate text-sm font-semibold {highlight ? 'text-accent' : ''}">{title}</p>
-		{#if subtitle}<p class="time truncate text-xs text-muted">{subtitle}</p>{/if}
+		{#if subtitle}<p class="time text-xs leading-snug break-words text-muted">{subtitle}</p>{/if}
 	</div>
 </a>

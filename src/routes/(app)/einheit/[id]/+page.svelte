@@ -1,0 +1,181 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import {
+		ArrowLeft,
+		Clock,
+		Copy,
+		MapPin,
+		Pencil,
+		Timer,
+		Trash2,
+		Users,
+		Video
+	} from '@lucide/svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import FormError from '#lib/components/FormError.svelte';
+	import { eventTime } from '#lib/calendar.ts';
+	import { CATEGORIES } from '#lib/categories.ts';
+	import { labelFullDate } from '#lib/dates.ts';
+	import { formatRest } from '#lib/training.ts';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	const ev = $derived(data.event);
+	const cat = $derived(ev.category ? CATEGORIES[ev.category] : null);
+	const color = $derived(cat?.color ?? '#94a3b8');
+	const Icon = $derived(cat?.icon);
+
+	const tabs = $derived([
+		{ key: 'plan', label: 'Plan' },
+		...(ev.category === 'wand' ? [{ key: 'runs', label: 'Runs' }] : []),
+		{ key: 'videos', label: 'Videos' }
+	]);
+	const tab = $derived(
+		tabs.some((t) => t.key === page.url.searchParams.get('reiter'))
+			? page.url.searchParams.get('reiter')!
+			: 'plan'
+	);
+
+	const confirmDelete = (e: SubmitEvent) => {
+		if (!confirm('Diese Einheit wirklich löschen?')) e.preventDefault();
+	};
+</script>
+
+<svelte:head><title>{ev.title || cat?.label || 'Einheit'} · Speed Planner</title></svelte:head>
+
+<header
+	class="sticky top-0 z-20 border-b border-border bg-bg/95 pt-safe backdrop-blur md:static md:border-0 md:bg-transparent"
+>
+	<div class="mx-auto flex max-w-3xl items-center gap-2 px-2 py-2 md:px-8 md:py-4">
+		<a
+			href="/kalender?datum={ev.date}"
+			class="btn-ghost min-h-10 px-2"
+			aria-label="Zurück zum Kalender"
+		>
+			<ArrowLeft class="size-6" />
+		</a>
+		<div class="min-w-0 flex-1"></div>
+		{#if data.canEdit}
+			<a href="/eintrag/neu?von={ev.id}" class="btn-ghost min-h-10 px-3" title="Duplizieren">
+				<Copy class="size-5" /><span class="sr-only md:not-sr-only">Duplizieren</span>
+			</a>
+			<a href="/einheit/{ev.id}/bearbeiten" class="btn-ghost min-h-10 px-3" title="Bearbeiten">
+				<Pencil class="size-5" /><span class="sr-only md:not-sr-only">Bearbeiten</span>
+			</a>
+			<form method="POST" action="?/delete" use:enhance onsubmit={confirmDelete}>
+				<button class="btn-ghost min-h-10 px-3 text-danger hover:text-danger" title="Löschen">
+					<Trash2 class="size-5" /><span class="sr-only md:not-sr-only">Löschen</span>
+				</button>
+			</form>
+		{/if}
+	</div>
+</header>
+
+<div class="mx-auto flex max-w-3xl flex-col gap-4 px-4 pb-8 md:px-8">
+	<FormError message={form?.message} />
+
+	<!-- Kopf -->
+	<section class="relative overflow-hidden rounded-2xl border border-border bg-surface p-4 pl-6">
+		<span class="absolute inset-y-0 left-0 w-2" style="background-color: {color}"></span>
+		<div class="mb-2 flex flex-wrap items-center gap-2">
+			{#if cat && Icon}
+				<span
+					class="flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+					style="color: {color}; background-color: color-mix(in srgb, {color} 15%, transparent)"
+				>
+					<Icon class="size-3.5" />
+					{cat.label}
+				</span>
+			{/if}
+			{#if ev.group_name}<span class="text-xs text-muted">Gruppe „{ev.group_name}“</span>{/if}
+		</div>
+		<h1 class="text-2xl font-extrabold tracking-tight">{ev.title || cat?.label || 'Einheit'}</h1>
+		<div class="mt-3 flex flex-col gap-1.5 text-sm">
+			<p class="flex flex-wrap items-center gap-x-2">
+				<Clock class="size-4 shrink-0 text-muted" />
+				<span>{labelFullDate(ev.date)}</span>
+				<span class="time text-muted">{eventTime(ev)}</span>
+			</p>
+			{#if ev.location}<p class="flex items-center gap-2">
+					<MapPin class="size-4 text-muted" />{ev.location}
+				</p>{/if}
+			<p class="flex items-start gap-2">
+				<Users class="mt-0.5 size-4 shrink-0 text-muted" />
+				<span>
+					{#if ev.all}
+						<strong>Alle</strong>
+						{#if data.athletes.length}
+							<span class="text-muted">· {data.athletes.map((a) => a.name).join(', ')}</span>
+						{/if}
+					{:else}
+						{data.athletes.map((a) => a.name).join(', ') || '–'}
+					{/if}
+				</span>
+			</p>
+		</div>
+	</section>
+
+	<!-- Reiter -->
+	<nav
+		class="grid gap-1 rounded-xl bg-surface-2 p-1"
+		style="grid-template-columns: repeat({tabs.length}, 1fr)"
+		aria-label="Reiter"
+	>
+		{#each tabs as t (t.key)}
+			<a
+				href="?reiter={t.key}"
+				data-sveltekit-replacestate
+				data-sveltekit-noscroll
+				aria-current={tab === t.key ? 'page' : undefined}
+				class="rounded-lg py-2 text-center text-sm font-semibold transition {tab === t.key
+					? 'bg-surface text-text shadow'
+					: 'text-muted'}"
+			>
+				{t.label}
+			</a>
+		{/each}
+	</nav>
+
+	{#if tab === 'plan'}
+		{#if data.exercises.length}
+			<section class="overflow-hidden card">
+				<h2 class="px-4 pt-4 font-bold">Übungen</h2>
+				<table class="mt-2 w-full text-sm">
+					<thead class="text-left text-xs text-muted">
+						<tr>
+							<th class="px-4 py-2 font-medium">Übung</th>
+							<th class="px-2 py-2 text-right font-medium">Sätze × Wdh.</th>
+							<th class="px-2 py-2 text-right font-medium">Pause</th>
+							<th class="px-4 py-2 text-right font-medium">kg</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.exercises as ex (ex.id)}
+							<tr class="border-t border-border">
+								<td class="px-4 py-3 font-semibold">{ex.name}</td>
+								<td class="time px-2 py-3 text-right">{ex.sets ?? '–'} × {ex.reps ?? '–'}</td>
+								<td class="time px-2 py-3 text-right text-muted">{formatRest(ex.rest_seconds)}</td>
+								<td class="time px-4 py-3 text-right">{ex.weight_kg ?? '–'}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+		{/if}
+		<section class="card p-4">
+			<h2 class="mb-2 font-bold">Trainingsplan</h2>
+			{#if ev.plan}
+				<p class="leading-relaxed whitespace-pre-wrap">{ev.plan}</p>
+			{:else}
+				<p class="text-sm text-muted">Kein Plan eingetragen.</p>
+			{/if}
+		</section>
+		{#if data.creator}<p class="text-center text-xs text-muted">Angelegt von {data.creator}</p>{/if}
+	{:else if tab === 'runs'}
+		<EmptyState icon={Timer} title="Runs" text="Das Eintragen von Läufen kommt in Phase 4." />
+	{:else}
+		<EmptyState icon={Video} title="Videos" text="Der Video-Upload kommt in Phase 6." />
+	{/if}
+</div>

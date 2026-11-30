@@ -11,7 +11,16 @@ import {
 	getEvent,
 	getEventExercises
 } from '#lib/server/repo/events.ts';
+import {
+	addRun,
+	canWriteRunFor,
+	deleteRun,
+	listEventRuns,
+	updateRun
+} from '#lib/server/repo/runs.ts';
 import { findUserById } from '#lib/server/repo/users.ts';
+import { field } from '#lib/server/form.ts';
+import { parseSeconds } from '#lib/runs.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
@@ -30,7 +39,23 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		canEditEvent(database, user, ev)
 	]);
 
+	// Runs (nur Wand): alle Runs der Einheit + für wen ich eintragen darf
+	const isWall = ev.category === 'wand';
+	const runs = isWall ? await listEventRuns(database, ev.id) : [];
+	const candidates = [
+		...athletes.map((a) => ({ id: a.id, name: a.name, tag: a.tag })),
+		...(user.role === 'athlete' && !athletes.some((a) => a.id === user.id)
+			? [{ id: user.id, name: user.name, tag: user.tag }]
+			: [])
+	];
+	const writable: { id: string; name: string; tag: string }[] = [];
+	if (isWall)
+		for (const a of candidates)
+			if (await canWriteRunFor(database, user, ev, a.id)) writable.push(a);
+
 	return {
+		runs,
+		writable,
 		event: {
 			id: ev.id,
 			type: ev.type,
@@ -54,7 +79,55 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 	};
 };
 
+function runInput(form: FormData) {
+	return {
+		athleteId: field(form, 'athleteId'),
+		status: field(form, 'status'),
+		timeMs: parseSeconds(field(form, 'time')),
+		reactionMs: parseSeconds(field(form, 'reaction')),
+		fallPart: field(form, 'fallPart'),
+		lane: field(form, 'lane'),
+		note: field(form, 'note')
+	};
+}
+
+async function runAction(
+	action: string,
+	fn: () => Promise<unknown>,
+	extra: Record<string, string> = {}
+) {
+	try {
+		await fn();
+		return { action, ok: true, ...extra };
+	} catch (err) {
+		const message = userMessage(err);
+		if (message) return fail(400, { action, message, ...extra });
+		throw err;
+	}
+}
+
 export const actions: Actions = {
+	addRun: async ({ request, locals, params }) => {
+		const user = requireUser(locals);
+		const input = runInput(await request.formData());
+		return runAction('addRun', () => addRun(db(), user, params.id, input), {
+			athleteId: input.athleteId
+		});
+	},
+
+	updateRun: async ({ request, locals }) => {
+		const user = requireUser(locals);
+		const form = await request.formData();
+		const runId = field(form, 'runId');
+		return runAction('updateRun', () => updateRun(db(), user, runId, runInput(form)), { runId });
+	},
+
+	deleteRun: async ({ request, locals }) => {
+		const user = requireUser(locals);
+		const runId = field(await request.formData(), 'runId');
+		return runAction('deleteRun', () => deleteRun(db(), user, runId), { runId });
+	},
+
 	delete: async ({ locals, params }) => {
 		const user = requireUser(locals);
 		let date: string;

@@ -1,0 +1,529 @@
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { todayISO } from '#lib/dates.ts';
+import { UserError } from '../errors.ts';
+import { setupTestDb } from '../testing/db.ts';
+import { createTraining, deleteEvent, getEvent } from './events.ts';
+import { listEventRuns } from './runs.ts';
+import {
+	authenticateStation,
+	beginRecording,
+	claimLane,
+	cleanupStations,
+	completeRecording,
+	CLAIM_MS,
+	CONNECTION_MS,
+	initRecordingUpload,
+	joinOptions,
+	joinStation,
+	leaveConnection,
+	listPool,
+	myConnections,
+	NeedsSessionError,
+	recordingForViewer,
+	registerStation,
+	stationStatus,
+	unclaimLane,
+	uploadRecordingPart,
+	type Station
+} from './stations.ts';
+import { createGroup, listIncomingRequests, respondToRequest, sendAthleteRequest } from './team.ts';
+import type { User } from './users.ts';
+import { deleteVideo, getVideo, listEventVideos } from './videos.ts';
+
+const fixture = new Uint8Array(
+	readFileSync(new URL('../testing/fixtures/ok-720p60.mp4', import.meta.url))
+);
+
+let t: Awaited<ReturnType<typeof setupTestDb>>;
+let coach: User, other: User, mia: User, leo: User, ext: User;
+let groupId: string;
+let groupEvent: string, miaEvent: string, miaEvent2: string;
+let station: Station, station2: Station;
+
+const T0 = Date.now() - 3 * 60 * 60 * 1000; // „Trainingsbeginn“ vor 3 Stunden
+
+async function connect(c: User, a: User, g: string | null) {
+	await sendAthleteRequest(t.db, c, `${a.name}#${a.tag}`, g);
+	const [req] = await listIncomingRequests(t.db, a.id);
+	await respondToRequest(t.db, a, req.id, true);
+}
+
+async function stationWithToken(now: number) {
+	const reg = await registerStation(t.db, now);
+	const s = await authenticateStation(t.db, `${reg.id}:${reg.secret}`);
+	const status = await stationStatus(t.db, s, { timingId: null, timingName: null }, now);
+	return { station: s, token: status.joinToken };
+}
+
+const lanes2 = [
+	{
+		lane: 0,
+		state: 'FINISHED_WINNER',
+		status: 'valid',
+		timeMs: 5610,
+		reactionMs: 152,
+		note: null,
+		uncertain: false
+	},
+	{
+		lane: 1,
+		state: 'FINISHED',
+		status: 'valid',
+		timeMs: 6012,
+		reactionMs: 201,
+		note: null,
+		uncertain: false
+	}
+];
+
+/** Komplette Aufnahme hochladen, die zu `startedAt` begann */
+async function record(
+	s: Station,
+	startedAt: number,
+	lanes: unknown = lanes2,
+	now = startedAt + 60_000
+) {
+	const id = crypto.randomUUID();
+	const init = await initRecordingUpload(
+		t.db,
+		t.bucket,
+		s,
+		{
+			id,
+			startedAt,
+			mode: 'training_classic',
+			endReason: 'finished',
+			raceState: 'FINISHED',
+			lanes,
+			sizeBytes: fixture.byteLength,
+			width: 1280,
+			height: 720,
+			fps: 60
+		},
+		now
+	);
+	if (init.done) return { id, init };
+	await uploadRecordingPart(t.db, t.bucket, s, id, 1, fixture.slice().buffer);
+	await completeRecording(t.db, t.bucket, s, id);
+	return { id, init };
+}
+
+beforeAll(async () => {
+	t = await setupTestDb();
+	coach = await t.user('Coach', 'coach');
+	other = await t.user('Fremd', 'coach');
+	mia = await t.user('Mia', 'athlete');
+	leo = await t.user('Leo', 'athlete');
+	ext = await t.user('Ext', 'athlete');
+	groupId = await createGroup(t.db, coach, 'Kader');
+	await connect(coach, mia, groupId);
+	await connect(coach, leo, groupId);
+	const base = {
+		category: 'wand',
+		title: '',
+		location: '',
+		date: todayISO(),
+		startTime: '',
+		endTime: '',
+		plan: '',
+		athleteIds: [] as string[],
+		exercises: [],
+		extraDates: []
+	};
+	[groupEvent] = await createTraining(t.db, coach, { ...base, groupId, allAthletes: true });
+	[miaEvent] = await createTraining(t.db, coach, {
+		...base,
+		groupId: null,
+		allAthletes: false,
+		athleteIds: [mia.id],
+		title: 'Mia solo'
+	});
+	[miaEvent2] = await createTraining(t.db, coach, {
+		...base,
+		groupId: null,
+		allAthletes: false,
+		athleteIds: [mia.id],
+		title: 'Mia zweites'
+	});
+	({ station } = await stationWithToken(T0));
+	({ station: station2 } = await stationWithToken(T0));
+}, 30_000);
+
+afterAll(async () => {
+	await t?.dispose();
+});
+
+describe('Station und Beitreten', () => {
+	it('Station braucht ihren Schlüssel; ohne Teilnehmer nicht scharf', async () => {
+		const reg = await registerStation(t.db);
+		await expect(authenticateStation(t.db, `${reg.id}:falsch`)).rejects.toThrow(UserError);
+		const s = await authenticateStation(t.db, `${reg.id}:${reg.secret}`);
+		const status = await stationStatus(t.db, s, { timingId: null, timingName: null });
+		expect(status.armed).toBe(false);
+		expect(status.joinToken.length).toBeGreaterThan(10);
+		// ohne Teilnehmer wird nichts angenommen
+		await expect(
+			beginRecording(t.db, s, {
+				id: crypto.randomUUID(),
+				startedAt: Date.now(),
+				mode: 'training_classic'
+			})
+		).resolves.toMatchObject({ accepted: false });
+	});
+
+	it('nur Athlet:innen einzeln, nur Gruppen-Coaches für die Gruppe, abgelaufene Codes ungültig', async () => {
+		const { token } = await stationWithToken(Date.now());
+		await expect(
+			joinStation(t.db, coach, { token, kind: 'athlete', eventId: miaEvent })
+		).rejects.toThrow(UserError);
+		await expect(
+			joinStation(t.db, mia, { token, kind: 'group', groupId, eventId: groupEvent })
+		).rejects.toThrow(UserError);
+		await expect(
+			joinStation(t.db, other, { token, kind: 'group', groupId, eventId: groupEvent })
+		).rejects.toThrow(UserError);
+		// Training, in das man keine Runs eintragen darf
+		await expect(
+			joinStation(t.db, ext, { token, kind: 'athlete', eventId: miaEvent })
+		).rejects.toThrow(UserError);
+		await expect(
+			joinStation(
+				t.db,
+				mia,
+				{ token, kind: 'athlete', eventId: miaEvent },
+				Date.now() + 11 * 60_000
+			)
+		).rejects.toThrow(/abgelaufen/);
+	});
+
+	it('schlägt das passende Training vor', async () => {
+		const opts = await joinOptions(t.db, mia);
+		expect(opts.individual?.sessions.map((s) => s.id)).toEqual(
+			expect.arrayContaining([groupEvent, miaEvent, miaEvent2])
+		);
+		const coachOpts = await joinOptions(t.db, coach);
+		expect(coachOpts.groups[0].sessions.map((s) => s.id)).toEqual([groupEvent]);
+		expect(coachOpts.groups[0].suggested).toBe(groupEvent);
+	});
+});
+
+describe('Aufnahmen: Zugriff und Training beim Rennbeginn', () => {
+	let early: string;
+	it('Aufnahmen vor dem Beitreten bekommt niemand (auch nicht nachträglich)', async () => {
+		// Leo ist allein verbunden, Mia noch nicht
+		const { token } = await stationStatus(
+			t.db,
+			station,
+			{ timingId: null, timingName: null },
+			T0
+		).then((s) => ({ token: s.joinToken }));
+		await joinStation(t.db, leo, { token, kind: 'athlete', eventId: groupEvent }, T0);
+		({ id: early } = await record(station, T0 + 60_000));
+		await joinStation(t.db, mia, { token, kind: 'athlete', eventId: miaEvent }, T0 + 120_000);
+		expect((await listPool(t.db, mia)).some((r) => r.id === early)).toBe(false);
+		expect((await listPool(t.db, leo)).some((r) => r.id === early)).toBe(true);
+	});
+
+	it('Einzelverbindung hat Vorrang vor der Gruppe; Aufnahme erscheint nur einmal', async () => {
+		const { joinToken } = await stationStatus(
+			t.db,
+			station,
+			{ timingId: null, timingName: null },
+			T0 + 130_000
+		);
+		await joinStation(
+			t.db,
+			coach,
+			{ token: joinToken, kind: 'group', groupId, eventId: groupEvent },
+			T0 + 130_000
+		);
+		const { id } = await record(station, T0 + 200_000);
+		const pool = (await listPool(t.db, mia)).filter((r) => r.id === id);
+		expect(pool).toHaveLength(1);
+		expect(pool[0].athletes).toEqual([expect.objectContaining({ id: mia.id, event_id: miaEvent })]);
+		// Coach sieht beide Athlet:innen mit ihrem jeweiligen Training
+		const coachView = (await listPool(t.db, coach)).find((r) => r.id === id)!;
+		expect(coachView.athletes.map((a) => [a.name, a.event_id])).toEqual([
+			['Leo', groupEvent],
+			['Mia', miaEvent]
+		]);
+	});
+
+	it('Trainingswechsel gilt nur für neue Aufnahmen', async () => {
+		const before = await record(station, T0 + 300_000);
+		const { joinToken } = await stationStatus(
+			t.db,
+			station,
+			{ timingId: null, timingName: null },
+			T0 + 310_000
+		);
+		await joinStation(
+			t.db,
+			mia,
+			{ token: joinToken, kind: 'athlete', eventId: miaEvent2 },
+			T0 + 310_000
+		);
+		const after = await record(station, T0 + 400_000);
+		const pool = await listPool(t.db, mia);
+		expect(pool.find((r) => r.id === before.id)!.athletes[0].event_id).toBe(miaEvent);
+		expect(pool.find((r) => r.id === after.id)!.athletes[0].event_id).toBe(miaEvent2);
+	});
+
+	it('Stationswechsel beendet nur die eigene Verbindung; Gruppe bleibt', async () => {
+		const { joinToken } = await stationStatus(
+			t.db,
+			station2,
+			{ timingId: null, timingName: null },
+			T0 + 500_000
+		);
+		await joinStation(
+			t.db,
+			mia,
+			{ token: joinToken, kind: 'athlete', eventId: miaEvent2 },
+			T0 + 500_000
+		);
+		const conns = await myConnections(t.db, mia, T0 + 510_000);
+		expect(conns.map((c) => [c.station_id, c.kind])).toEqual(
+			expect.arrayContaining([
+				[station2.id, 'athlete'],
+				[station.id, 'group']
+			])
+		);
+		expect(conns.filter((c) => c.kind === 'athlete')).toHaveLength(1);
+		// neue Aufnahme an Station 1 erreicht Mia jetzt nur noch über die Gruppe (Gruppentraining)
+		const { id } = await record(station, T0 + 520_000);
+		expect((await listPool(t.db, mia)).find((r) => r.id === id)!.athletes[0].event_id).toBe(
+			groupEvent
+		);
+	});
+
+	it('nach 5 Stunden oder nach Trennen kommen keine neuen Aufnahmen', async () => {
+		const conns = await myConnections(t.db, leo, T0 + 600_000);
+		const leoOwn = conns.find((c) => c.kind === 'athlete')!;
+		await expect(leaveConnection(t.db, mia, leoOwn.id)).rejects.toThrow(UserError);
+		await leaveConnection(t.db, leo, leoOwn.id, T0 + 600_000);
+		// Leo bekommt nur noch über die Gruppe
+		const { id } = await record(station, T0 + 700_000);
+		expect((await listPool(t.db, leo)).find((r) => r.id === id)!.athletes[0].event_id).toBe(
+			groupEvent
+		);
+		// nach Ablauf aller Verbindungen: nichts mehr
+		const late = await record(
+			station,
+			T0 + CONNECTION_MS + 900_000,
+			lanes2,
+			T0 + CONNECTION_MS + 960_000
+		);
+		expect(late.init).toMatchObject({ done: true, discarded: true });
+	});
+
+	it('verspäteter Upload: Zugriff nach Aufnahmebeginn, nicht nach Upload-Zeit', async () => {
+		// Aufnahme lief, als Leo noch einzeln verbunden war – Upload kommt erst 2 Tage später
+		const { id } = await record(station, T0 + 550_000, lanes2, T0 + 2 * 86_400_000);
+		expect((await listPool(t.db, leo)).find((r) => r.id === id)!.athletes[0].event_id).toBe(
+			groupEvent
+		);
+	});
+});
+
+describe('Zuordnen (Claim)', () => {
+	let recId: string;
+	beforeAll(async () => {
+		({ id: recId } = await record(station, T0 + 250_000));
+	});
+
+	it('Athlet:in ordnet Bahn A zu: Run + Video im gewählten Training, gleiche Datei', async () => {
+		const res = await claimLane(t.db, mia, {
+			recordingId: recId,
+			lane: 0,
+			athleteId: mia.id,
+			claimKey: 'k-mia-a'
+		});
+		expect(res.eventId).toBe(miaEvent);
+		const run = (await listEventRuns(t.db, miaEvent)).find((r) => r.id === res.runId)!;
+		expect(run).toMatchObject({ status: 'valid', time_ms: 5610, reaction_ms: 152, lane: 'links' });
+		const video = (await getVideo(t.db, res.videoId))!;
+		expect(video).toMatchObject({ run_id: res.runId, event_id: miaEvent, athlete_id: mia.id });
+		// Wiederholung mit gleichem Schlüssel → gleiches Ergebnis, nichts doppelt
+		await expect(
+			claimLane(t.db, mia, { recordingId: recId, lane: 0, athleteId: mia.id, claimKey: 'k-mia-a' })
+		).resolves.toMatchObject({ runId: res.runId, videoId: res.videoId });
+		expect((await listEventRuns(t.db, miaEvent)).filter((r) => r.id === res.runId)).toHaveLength(1);
+		// Bahn A ist für alle weg
+		await expect(
+			claimLane(t.db, coach, { recordingId: recId, lane: 0, athleteId: leo.id, claimKey: 'x' })
+		).rejects.toThrow(/schon zugeordnet/);
+	});
+
+	it('Rechte: nur für sich selbst bzw. eigene Athlet:innen mit Zugriff', async () => {
+		await expect(
+			claimLane(t.db, mia, { recordingId: recId, lane: 1, athleteId: leo.id, claimKey: 'a' })
+		).rejects.toThrow(UserError);
+		await expect(
+			claimLane(t.db, other, { recordingId: recId, lane: 1, athleteId: leo.id, claimKey: 'b' })
+		).rejects.toThrow(UserError);
+		await expect(
+			claimLane(t.db, ext, { recordingId: recId, lane: 1, athleteId: ext.id, claimKey: 'c' })
+		).rejects.toThrow(/nicht freigegeben/);
+		await expect(recordingForViewer(t.db, ext, recId)).rejects.toThrow(UserError);
+		await expect(recordingForViewer(t.db, leo, recId)).resolves.toBeTruthy();
+	});
+
+	it('gleichzeitige Claims: genau einer gewinnt, keine doppelten Einträge', async () => {
+		const results = await Promise.allSettled([
+			claimLane(t.db, coach, { recordingId: recId, lane: 1, athleteId: leo.id, claimKey: 'k1' }),
+			claimLane(t.db, leo, { recordingId: recId, lane: 1, athleteId: leo.id, claimKey: 'k2' })
+		]);
+		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+		const leoRuns = (await listEventRuns(t.db, groupEvent)).filter(
+			(r) => r.athlete_id === leo.id && r.note?.includes('Bahn B')
+		);
+		expect(leoRuns).toHaveLength(1);
+		// beide Bahnen vergeben → nicht mehr im Pool (außer zum Rückgängigmachen) und nicht mehr abspielbar
+		await expect(recordingForViewer(t.db, leo, recId)).rejects.toThrow(UserError);
+		const vids = [
+			...(await listEventVideos(t.db, miaEvent)),
+			...(await listEventVideos(t.db, groupEvent))
+		].filter((v) => v.r2_key.includes(recId));
+		expect(new Set(vids.map((v) => v.r2_key)).size).toBe(1); // eine Datei für beide
+	});
+
+	it('Rückgängig: Run und Video-Eintrag weg, Datei bleibt, Bahn wieder offen', async () => {
+		const lane = (await listPool(t.db, mia)).find((r) => r.id === recId)!.lanes[0];
+		expect(lane.can_undo).toBe(true);
+		await expect(unclaimLane(t.db, ext, { recordingId: recId, lane: 0 })).rejects.toThrow(
+			UserError
+		);
+		await unclaimLane(t.db, mia, { recordingId: recId, lane: 0 });
+		expect((await listEventRuns(t.db, miaEvent)).some((r) => r.note?.includes('Bahn A'))).toBe(
+			false
+		);
+		const rec = (await listPool(t.db, mia)).find((r) => r.id === recId)!;
+		expect(rec.lanes[0].claimed).toBe(false);
+		expect(await t.bucket.head(`stations/${station.id}/${recId}.mp4`)).not.toBeNull();
+	});
+
+	it('Video eines Runs löschen löscht die geteilte Datei nicht', async () => {
+		const res = await claimLane(t.db, mia, {
+			recordingId: recId,
+			lane: 0,
+			athleteId: mia.id,
+			claimKey: 'k3'
+		});
+		await deleteVideo(t.db, t.bucket, mia, res.videoId);
+		expect(await t.bucket.head(`stations/${station.id}/${recId}.mp4`)).not.toBeNull();
+	});
+
+	it('gelöschtes Training: Ersatz wählen, erst dann wird die Bahn vergeben', async () => {
+		const { joinToken } = await stationStatus(
+			t.db,
+			station,
+			{ timingId: null, timingName: null },
+			T0 + 800_000
+		);
+		const [temp] = await createTraining(t.db, coach, {
+			groupId,
+			category: 'wand',
+			title: 'Weg',
+			location: '',
+			date: todayISO(),
+			startTime: '',
+			endTime: '',
+			plan: '',
+			allAthletes: true,
+			athleteIds: [],
+			exercises: [],
+			extraDates: []
+		});
+		await joinStation(
+			t.db,
+			coach,
+			{ token: joinToken, kind: 'group', groupId, eventId: temp },
+			T0 + 800_000
+		);
+		const { id } = await record(station, T0 + 810_000);
+		await deleteEvent(t.db, coach, temp);
+		expect(await getEvent(t.db, temp)).toBeNull();
+		const err = await claimLane(t.db, coach, {
+			recordingId: id,
+			lane: 0,
+			athleteId: leo.id,
+			claimKey: 'z1'
+		}).catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(NeedsSessionError);
+		expect((err as NeedsSessionError).sessions.map((s) => s.id)).toContain(groupEvent);
+		// Bahn nicht verbraucht
+		expect((await listPool(t.db, coach)).find((r) => r.id === id)!.lanes[0].claimed).toBe(false);
+		const ok = await claimLane(t.db, coach, {
+			recordingId: id,
+			lane: 0,
+			athleteId: leo.id,
+			claimKey: 'z2',
+			eventId: groupEvent
+		});
+		expect(ok.eventId).toBe(groupEvent);
+	});
+});
+
+describe('Ablauf nach 7 Tagen', () => {
+	it('offene Bahnen nicht mehr zuordenbar, Aufräumen löscht nur ungenutzte Dateien', async () => {
+		const untouched = await record(station, T0 + 560_000);
+		const partial = await record(station, T0 + 570_000);
+		await claimLane(t.db, leo, {
+			recordingId: partial.id,
+			lane: 1,
+			athleteId: leo.id,
+			claimKey: 'p1'
+		});
+		const later = T0 + 570_000 + CLAIM_MS + 1000;
+		// abgelehnt, auch wenn noch nicht aufgeräumt wurde
+		await expect(
+			claimLane(
+				t.db,
+				leo,
+				{ recordingId: untouched.id, lane: 0, athleteId: leo.id, claimKey: 'p2' },
+				later
+			)
+		).rejects.toThrow(/abgelaufen/);
+		expect((await listPool(t.db, leo, later)).some((r) => r.id === partial.id)).toBe(false);
+		await cleanupStations(t.db, t.bucket, later);
+		expect(await t.bucket.head(`stations/${station.id}/${untouched.id}.mp4`)).toBeNull();
+		// teilweise zugeordnet: Datei bleibt für Leos Video
+		expect(await t.bucket.head(`stations/${station.id}/${partial.id}.mp4`)).not.toBeNull();
+		const leoVideo = (await listEventVideos(t.db, groupEvent)).find((v) =>
+			v.r2_key.includes(partial.id)
+		);
+		expect(leoVideo).toBeTruthy();
+	});
+});
+
+describe('Eine Station pro Zeitmessung', () => {
+	it('zweite aktive Station an derselben Zeitmessung wird abgewiesen', async () => {
+		const now = Date.now();
+		const a = await stationWithToken(now);
+		const b = await stationWithToken(now);
+		const first = await stationStatus(
+			t.db,
+			a.station,
+			{ timingId: 'key-123', timingName: 'ScStw' },
+			now
+		);
+		expect(first.timingConflict).toBe(false);
+		const second = await stationStatus(
+			t.db,
+			b.station,
+			{ timingId: 'key-123', timingName: 'ScStw' },
+			now + 1000
+		);
+		expect(second).toMatchObject({ timingConflict: true, armed: false });
+		// meldet sich die erste nicht mehr, darf die zweite übernehmen
+		const later = await stationStatus(
+			t.db,
+			b.station,
+			{ timingId: 'key-123', timingName: 'ScStw' },
+			now + 60_000
+		);
+		expect(later.timingConflict).toBe(false);
+	});
+});

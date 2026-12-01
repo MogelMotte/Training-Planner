@@ -246,23 +246,17 @@ export async function uploadThumbnail(
 	await db.prepare('UPDATE videos SET thumb_key = ? WHERE id = ?').bind(key, id).run();
 }
 
-export async function completeUpload(db: D1Database, bucket: R2Bucket, user: User, id: string) {
-	const v = await getUploading(db, user, id);
-	if (v.uploaded_bytes !== v.size_bytes)
-		throw new UserError('Das Video ist noch nicht vollständig hochgeladen.');
-	const upload = bucket.resumeMultipartUpload(v.r2_key, v.upload_id!);
-	await upload.complete(JSON.parse(v.parts) as R2UploadedPart[]);
-
-	// Nachprüfung: echte Größe und MP4-Kopfdaten
+/** Nachprüfung nach dem Upload: echte Größe und MP4-Kopfdaten (auch für die Kamera-Station). */
+export async function checkUploadedFile(bucket: R2Bucket, key: string, expectedSize: number) {
 	let problem: string | null;
 	let info: Awaited<ReturnType<typeof readMp4Info>> | null = null;
-	const head = await bucket.head(v.r2_key);
-	if (!head || head.size !== v.size_bytes || head.size > MAX_VIDEO_BYTES)
+	const head = await bucket.head(key);
+	if (!head || head.size !== expectedSize || head.size > MAX_VIDEO_BYTES)
 		problem = 'Die hochgeladene Datei hat nicht die erwartete Größe.';
 	else {
 		try {
 			info = await readMp4Info(async (offset, length) => {
-				const obj = await bucket.get(v.r2_key, { range: { offset, length } });
+				const obj = await bucket.get(key, { range: { offset, length } });
 				if (!obj) throw new Error('Datei nicht gefunden.');
 				return new Uint8Array(await obj.arrayBuffer());
 			}, head.size);
@@ -271,6 +265,38 @@ export async function completeUpload(db: D1Database, bucket: R2Bucket, user: Use
 			problem = err instanceof Error ? err.message : 'Die Datei konnte nicht geprüft werden.';
 		}
 	}
+	return { problem, info };
+}
+
+/**
+ * Dateien in R2 nur löschen, wenn sie niemand mehr braucht: Aufnahmen der Kamera-Station
+ * teilen eine Datei zwischen mehreren Video-Einträgen und der noch offenen Aufnahme.
+ */
+export async function deleteFilesIfUnused(
+	db: D1Database,
+	bucket: R2Bucket,
+	keys: { r2_key: string; thumb_key: string | null }
+) {
+	const used = await db
+		.prepare(
+			`SELECT (SELECT COUNT(*) FROM videos WHERE r2_key = ?1)
+				+ (SELECT COUNT(*) FROM station_recordings WHERE r2_key = ?1) AS n`
+		)
+		.bind(keys.r2_key)
+		.first<{ n: number }>();
+	if ((used?.n ?? 0) > 0) return false;
+	await bucket.delete([keys.r2_key, ...(keys.thumb_key ? [keys.thumb_key] : [])]);
+	return true;
+}
+
+export async function completeUpload(db: D1Database, bucket: R2Bucket, user: User, id: string) {
+	const v = await getUploading(db, user, id);
+	if (v.uploaded_bytes !== v.size_bytes)
+		throw new UserError('Das Video ist noch nicht vollständig hochgeladen.');
+	const upload = bucket.resumeMultipartUpload(v.r2_key, v.upload_id!);
+	await upload.complete(JSON.parse(v.parts) as R2UploadedPart[]);
+
+	const { problem, info } = await checkUploadedFile(bucket, v.r2_key, v.size_bytes);
 	if (problem || !info?.video) {
 		await deleteObjects(bucket, v);
 		await db.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
@@ -342,8 +368,9 @@ export async function deleteVideo(db: D1Database, bucket: R2Bucket, user: User, 
 	const v = await getVideo(db, id);
 	if (!v || v.status !== 'ready' || !(await canManageVideo(db, user, v)))
 		throw new UserError('Du darfst dieses Video nicht löschen.', 403);
-	await deleteObjects(bucket, v);
 	await db.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
+	// Geteilte Dateien (Kamera-Station) bleiben, solange sie noch jemand braucht
+	await deleteFilesIfUnused(db, bucket, v);
 	return v;
 }
 

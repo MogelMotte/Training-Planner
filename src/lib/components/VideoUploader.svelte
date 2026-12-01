@@ -2,7 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { CircleCheck, Upload, X } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
-	import { formatMs } from '#lib/runs.ts';
+	import { formatMs, runResultLabel } from '#lib/runs.ts';
 	import { formatBytes, MAX_VIDEO_BYTES } from '#lib/video/limits.ts';
 	import type { Trim } from '#lib/video/process.ts';
 	import { SECTION_KEYS, SECTIONS, type Section } from '#lib/parts.ts';
@@ -242,11 +242,7 @@
 			<option value="">Ohne Run-Verknüpfung</option>
 			{#each athleteRuns as r (r.id)}
 				<option value={r.id}>
-					Run {r.number} · {r.status === 'valid'
-						? formatMs(r.time_ms)
-						: r.status === 'fall'
-							? 'Fall'
-							: 'Fehlstart'}
+					Run {r.number} · {runResultLabel(r.status, r.time_ms)}
 				</option>
 			{/each}
 		</select>

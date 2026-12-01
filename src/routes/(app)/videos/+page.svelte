@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Video } from '@lucide/svelte';
+	import { ChevronRight, Clapperboard, Video } from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import VideoCard from '#lib/components/VideoCard.svelte';
@@ -48,6 +48,29 @@
 />
 
 <div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 md:px-8">
+	<!-- Kamera-Station: offene Aufnahmen bzw. aktive Verbindung -->
+	{#if data.openRecordings || data.stationConnected}
+		<a
+			href="/videos/aufnahmen"
+			class="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-3"
+		>
+			<span
+				class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-contrast"
+			>
+				<Clapperboard class="size-5" />
+			</span>
+			<span class="min-w-0 flex-1">
+				<span class="block font-semibold">
+					{data.openRecordings
+						? `${data.openRecordings} Aufnahme${data.openRecordings === 1 ? '' : 'n'} zum Zuordnen`
+						: 'Mit Kamera-Station verbunden'}
+				</span>
+				<span class="block truncate text-xs text-muted">Von der Kamera-Station</span>
+			</span>
+			<ChevronRight class="size-5 text-muted" />
+		</a>
+	{/if}
+
 	<!-- Gruppierung -->
 	<div class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 sm:w-80" role="tablist">
 		{#each [{ key: 'training', label: 'Nach Training' }, { key: 'athlet', label: 'Nach Athlet:in' }] as g (g.key)}

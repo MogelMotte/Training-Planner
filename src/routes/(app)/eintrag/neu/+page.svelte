@@ -21,20 +21,20 @@
 <PageHeader title="Neuer Eintrag" />
 
 <div class="mx-auto grid max-w-2xl grid-cols-2 gap-3 px-4 py-4 md:px-8">
-	{#if isCoach}
-		<a
-			href="/eintrag/neu/training{q}"
-			class="col-span-2 flex items-center gap-4 card p-4 transition hover:border-accent"
-		>
-			<span class="grid size-12 place-items-center rounded-xl bg-accent/15 text-accent">
-				<TrainingIcon class="size-6" />
+	<a
+		href="/eintrag/neu/training{q}"
+		class="col-span-2 flex items-center gap-4 card p-4 transition hover:border-accent"
+	>
+		<span class="grid size-12 place-items-center rounded-xl bg-accent/15 text-accent">
+			<TrainingIcon class="size-6" />
+		</span>
+		<span>
+			<span class="block font-bold">Training</span>
+			<span class="text-sm text-muted">
+				{isCoach ? 'Kraft, Ausdauer oder Wand' : 'Für dich selbst – Kraft, Ausdauer oder Wand'}
 			</span>
-			<span>
-				<span class="block font-bold">Training</span>
-				<span class="text-sm text-muted">Kraft, Ausdauer oder Wand</span>
-			</span>
-		</a>
-	{/if}
+		</span>
+	</a>
 	{#each types as key, i (key)}
 		{@const t = ENTRY_TYPES[key]}
 		{@const Icon = t.icon}

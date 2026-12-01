@@ -53,7 +53,8 @@ export const actions: Actions = {
 	addNote: async ({ request, locals, params }) => {
 		const user = requireUser(locals);
 		const f = await request.formData();
-		const topic = `${field(f, 'area')}:${field(f, 'topic')}`;
+		const spot = field(f, 'spot');
+		const topic = `${field(f, 'area')}:${field(f, 'topic')}${spot ? `@${spot}` : ''}`;
 		return run(
 			'addNote',
 			() =>
@@ -61,6 +62,7 @@ export const actions: Actions = {
 					athleteId: params.id,
 					area: field(f, 'area'),
 					topic: field(f, 'topic'),
+					spot: spot || null,
 					date: field(f, 'date'),
 					text: field(f, 'text')
 				}),

@@ -9,6 +9,7 @@
 import { isISODate, todayISO } from '#lib/dates.ts';
 import { hasStrengthValues, isValidTopic, topicLabel } from '#lib/notes.ts';
 import { formatRiotId } from '#lib/riot-id.ts';
+import { findSpot, isValidSpot } from '#lib/wall.ts';
 import { UserError } from '../errors.ts';
 import { isCoachOf } from '../permissions.ts';
 import { notifyStatement } from './notifications.ts';
@@ -22,6 +23,8 @@ export interface NoteRow {
 	author_tag: string;
 	area: 'wand' | 'kraft';
 	topic: string;
+	/** Stelle an der Wand (src/lib/wall.ts), null = allgemeine Notiz zum Thema */
+	spot: string | null;
 	date: string;
 	text: string;
 	created_at: number;
@@ -61,7 +64,7 @@ export async function listNotes(db: D1Database, athleteId: string) {
 	const { results } = await db
 		.prepare(
 			`SELECT n.id, n.athlete_id, n.author_id, u.name AS author_name, u.tag AS author_tag, n.area, n.topic,
-				n.date, n.text, n.created_at, n.updated_at
+				n.spot, n.date, n.text, n.created_at, n.updated_at
 			 FROM coach_notes n JOIN users u ON u.id = n.author_id
 			 WHERE n.athlete_id = ? ORDER BY n.date DESC, n.created_at DESC`
 		)
@@ -113,17 +116,27 @@ async function noteNotifications(db: D1Database, author: User, athleteId: string
 export async function addNote(
 	db: D1Database,
 	author: User,
-	input: { athleteId: string; area: string; topic: string; date: string; text: string }
+	input: {
+		athleteId: string;
+		area: string;
+		topic: string;
+		spot?: string | null;
+		date: string;
+		text: string;
+	}
 ) {
 	await requireWriter(db, author, input.athleteId);
 	if (!isValidTopic(input.area, input.topic)) throw new UserError('Unbekanntes Thema.');
+	const spot = input.spot || null;
+	if (spot && (input.area !== 'wand' || !isValidSpot(input.topic, spot)))
+		throw new UserError('Diese Stelle gibt es an diesem Wandpart nicht.');
 	const now = Date.now();
 	const id = crypto.randomUUID();
 	await db.batch([
 		db
 			.prepare(
-				`INSERT INTO coach_notes (id, athlete_id, author_id, area, topic, date, text, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				`INSERT INTO coach_notes (id, athlete_id, author_id, area, topic, spot, date, text, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.bind(
 				id,
@@ -131,12 +144,20 @@ export async function addNote(
 				author.id,
 				input.area,
 				input.topic,
+				spot,
 				cleanDate(input.date),
 				cleanText(input.text),
 				now,
 				now
 			),
-		...(await noteNotifications(db, author, input.athleteId, topicLabel(input.area, input.topic)))
+		...(await noteNotifications(
+			db,
+			author,
+			input.athleteId,
+			spot
+				? `${topicLabel(input.area, input.topic)} · ${findSpot(spot)?.label ?? ''}`
+				: topicLabel(input.area, input.topic)
+		))
 	]);
 	return id;
 }

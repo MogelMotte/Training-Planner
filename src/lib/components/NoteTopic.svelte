@@ -16,6 +16,7 @@
 	let {
 		area,
 		topic,
+		spot = null,
 		label,
 		notes,
 		canWrite,
@@ -25,6 +26,8 @@
 	}: {
 		area: 'wand' | 'kraft';
 		topic: string;
+		/** Stelle an der Wand (optional) */
+		spot?: string | null;
 		label: string;
 		notes: Note[];
 		canWrite: boolean;
@@ -39,7 +42,7 @@
 
 	const latest = $derived(notes[0] ?? null);
 	const older = $derived(notes.slice(1));
-	const key = $derived(`${area}:${topic}`);
+	const key = $derived(`${area}:${topic}${spot ? `@${spot}` : ''}`);
 	const addError = $derived(form?.action === 'addNote' && form.topic === key ? form.message : null);
 
 	const confirmDelete = (e: SubmitEvent) => {
@@ -146,6 +149,7 @@
 		>
 			<input type="hidden" name="area" value={area} />
 			<input type="hidden" name="topic" value={topic} />
+			<input type="hidden" name="spot" value={spot ?? ''} />
 			<textarea
 				class="input min-h-24 bg-surface py-2"
 				name="text"

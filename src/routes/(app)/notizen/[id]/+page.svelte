@@ -12,6 +12,9 @@
 		KRAFT_TOPICS,
 		WALL_TOPICS
 	} from '#lib/notes.ts';
+	import WallMap from '#lib/components/WallMap.svelte';
+	import type { WallPart } from '#lib/runs.ts';
+	import { findSpot, VIEW_LABELS, viewForPart } from '#lib/wall.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -22,8 +25,27 @@
 	] as const;
 	const tab = $derived(page.url.searchParams.get('bereich') === 'kraft' ? 'kraft' : 'wand');
 
+	// Allgemeine Notizen (ohne Stelle) pro Thema
 	const notesFor = (area: string, topic: string) =>
-		data.notes.filter((n) => n.area === area && n.topic === topic);
+		data.notes.filter((n) => n.area === area && n.topic === topic && !n.spot);
+
+	// Wand: Part auswählen, Wandkarte, Notizen an einzelnen Stellen
+	let part = $state<WallPart>('tomoa');
+	let spotId = $state<string | null>(null);
+	const view = $derived(viewForPart(part));
+	const spot = $derived(spotId ? findSpot(spotId) : null);
+	const spotNotes = $derived(spotId ? data.notes.filter((n) => n.spot === spotId) : []);
+	const spotCounts = $derived.by(() => {
+		const counts: Record<string, number> = {};
+		for (const n of data.notes) if (n.spot) counts[n.spot] = (counts[n.spot] ?? 0) + 1;
+		return counts;
+	});
+	const partCount = (p: string) =>
+		data.notes.filter((n) => n.area === 'wand' && n.topic === p).length;
+	function pickPart(p: WallPart) {
+		if (viewForPart(p) !== view) spotId = null;
+		part = p;
+	}
 	const valuesFor = (exercise: string) => data.values.filter((v) => v.exercise === exercise);
 	const name = $derived(`${data.athlete.name}#${data.athlete.tag}`);
 
@@ -111,19 +133,62 @@
 	{/if}
 
 	{#if tab === 'wand'}
-		<h2 class="text-sm font-semibold text-muted">Speedroute – Notizen pro Wandpart</h2>
-		{#each Object.entries(WALL_TOPICS) as [topic, label] (topic)}
+		<!-- Wandpart wählen -->
+		<div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Wandpart">
+			{#each Object.entries(WALL_TOPICS) as [topic, label] (topic)}
+				{@const n = partCount(topic)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={part === topic}
+					class="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition {part ===
+					topic
+						? 'border-accent bg-accent/15 text-accent'
+						: 'border-border text-muted'}"
+					onclick={() => pickPart(topic as WallPart)}
+				>
+					{label}
+					{#if n}<span class="time rounded-full bg-surface-2 px-1.5 text-[11px] text-text">
+							{n}
+						</span>{/if}
+				</button>
+			{/each}
+		</div>
+
+		<!-- Wandkarte -->
+		<section class="flex flex-col gap-2 card p-3">
+			<div class="flex items-baseline justify-between gap-2 px-1">
+				<h2 class="font-bold">{VIEW_LABELS[view]}</h2>
+				<span class="text-xs text-muted">Griff, Tritt oder Standfläche antippen</span>
+			</div>
+			<WallMap {view} counts={spotCounts} bind:selected={spotId} />
+		</section>
+
+		{#if spot}
 			<NoteTopic
 				area="wand"
-				{topic}
-				{label}
-				notes={notesFor('wand', topic)}
+				topic={spot.part}
+				spot={spot.id}
+				label="{spot.label} · {WALL_TOPICS[spot.part]}"
+				notes={spotNotes}
 				canWrite={data.canWrite}
 				me={data.me}
 				isAthlete={data.isSelf}
 				{form}
 			/>
-		{/each}
+		{/if}
+
+		<!-- Allgemeine Notizen zum Part -->
+		<NoteTopic
+			area="wand"
+			topic={part}
+			label="{WALL_TOPICS[part]} allgemein"
+			notes={notesFor('wand', part)}
+			canWrite={data.canWrite}
+			me={data.me}
+			isAthlete={data.isSelf}
+			{form}
+		/>
 	{:else}
 		<h2 class="text-sm font-semibold text-muted">Kraft – Notizen und Werte pro Übung</h2>
 		{#each kraftTopics as [topic, label] (topic)}

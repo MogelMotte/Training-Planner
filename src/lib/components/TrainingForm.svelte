@@ -1,7 +1,7 @@
 <script lang="ts">
 	import AudiencePicker from './AudiencePicker.svelte';
 	import { enhance } from '$app/forms';
-	import { CalendarPlus, Plus, Trash2, X } from '@lucide/svelte';
+	import { CalendarPlus, Plus, Trash2, User, X } from '@lucide/svelte';
 	import { CATEGORIES, CATEGORY_KEYS } from '#lib/categories.ts';
 	import { addDays, isISODate } from '#lib/dates.ts';
 	import type { ExerciseRow, TrainingValues } from '#lib/training.ts';
@@ -20,7 +20,8 @@
 		exercises: initialExercises,
 		defaults = {},
 		error,
-		cancelHref
+		cancelHref,
+		selfOnly = false
 	}: {
 		mode: 'create' | 'edit';
 		values: TrainingValues;
@@ -31,6 +32,8 @@
 		defaults?: Record<string, ExerciseRow>;
 		error?: string | null;
 		cancelHref: string;
+		/** Athlet:in plant für sich selbst – keine Auswahl „Für wen?“ */
+		selfOnly?: boolean;
 	} = $props();
 
 	// Formularzustand (startet mit den übergebenen Werten)
@@ -178,15 +181,22 @@
 >
 	<FormError message={error} />
 
-	<AudiencePicker
-		{groups}
-		{connected}
-		canChangeGroup={mode === 'create'}
-		noGroupLabel="Einzeltraining (ohne Gruppe)"
-		bind:groupId={v.groupId}
-		bind:allAthletes={v.allAthletes}
-		bind:athleteIds={v.athleteIds}
-	/>
+	{#if selfOnly}
+		<p class="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
+			<User class="size-4 text-accent" />
+			<span><strong>Nur für dich</strong> · deine Coaches sehen es auch</span>
+		</p>
+	{:else}
+		<AudiencePicker
+			{groups}
+			{connected}
+			canChangeGroup={mode === 'create'}
+			noGroupLabel="Einzeltraining (ohne Gruppe)"
+			bind:groupId={v.groupId}
+			bind:allAthletes={v.allAthletes}
+			bind:athleteIds={v.athleteIds}
+		/>
+	{/if}
 
 	<!-- Kategorie -->
 	<fieldset>

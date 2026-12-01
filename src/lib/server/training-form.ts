@@ -84,7 +84,8 @@ export async function trainingFormOptions(
 	usedExerciseIds: string[] = []
 ) {
 	const [audience, exercises, defaults] = await Promise.all([
-		audienceOptions(db, coach),
+		// Athlet:innen planen nur für sich selbst
+		coach.role === 'coach' ? audienceOptions(db, coach) : { groups: [], connected: [] },
 		listExercises(db, coach.id, usedExerciseIds),
 		lastExerciseValues(db, coach.id)
 	]);

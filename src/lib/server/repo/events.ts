@@ -71,9 +71,9 @@ export function visibleEventSql(e: string, me: string) {
 			${e}.created_by = ${me}
 			OR EXISTS (SELECT 1 FROM event_athletes ea WHERE ea.event_id = ${e}.id AND ea.athlete_id = ${me})
 		))
+		OR (${e}.group_id IS NULL AND ${e}.created_by IN (SELECT athlete_id FROM coach_athletes WHERE coach_id = ${me}))
 		OR (${e}.group_id IS NULL AND ${e}.type <> 'training' AND (
-			${e}.created_by IN (SELECT athlete_id FROM coach_athletes WHERE coach_id = ${me})
-			OR (${e}.visibility = 'group' AND ${e}.created_by IN (
+			(${e}.visibility = 'group' AND ${e}.created_by IN (
 				SELECT m2.user_id FROM group_members m2
 				JOIN group_members mm ON mm.group_id = m2.group_id
 				WHERE mm.user_id = ${me} AND m2.role = 'athlete'
@@ -164,8 +164,9 @@ export async function getEventExercises(db: D1Database, eventId: string) {
  * Sehen:
  * - Gruppeneinträge: alle Mitglieder der Gruppe
  * - Einträge ohne Gruppe: wer sie angelegt hat und wer zugewiesen ist
- * - eigene Einträge von Athlet:innen zusätzlich: verbundene Coaches und – wenn nicht privat –
- *   alle, die mit der Person in einer Gruppe sind
+ * - eigene Einträge und Trainings von Athlet:innen zusätzlich: verbundene Coaches
+ * - eigene Einträge (keine Trainings) von Athlet:innen – wenn nicht privat – auch alle, die mit
+ *   der Person in einer Gruppe sind
  */
 export async function canViewEvent(db: D1Database, user: User, ev: EventRow) {
 	if (ev.group_id) return (await groupRole(db, user.id, ev.group_id)) !== null;
@@ -175,8 +176,9 @@ export async function canViewEvent(db: D1Database, user: User, ev: EventRow) {
 		.bind(ev.id, user.id)
 		.first();
 	if (assigned) return true;
-	if (ev.type === 'training') return false;
+	// eigene Einträge und Trainings von Athlet:innen: verbundene Coaches
 	if (await isCoachOf(db, user.id, ev.created_by)) return true;
+	if (ev.type === 'training') return false;
 	if (ev.visibility !== 'group') return false;
 	const shared = await db
 		.prepare(
@@ -216,7 +218,6 @@ export async function createExercise(
 	coach: User,
 	rawName: string
 ): Promise<Exercise> {
-	if (!isCoach(coach)) throw new UserError('Nur Coaches können Übungen anlegen.', 403);
 	const name = rawName.trim().replace(/\s+/g, ' ');
 	if (name.length < 2 || name.length > 40)
 		throw new UserError('Der Name der Übung muss 2–40 Zeichen lang sein.');
@@ -297,7 +298,6 @@ async function validateTraining(
 	input: TrainingInput,
 	allowedExerciseIds: Set<string>
 ): Promise<Validated> {
-	if (!isCoach(coach)) throw new UserError('Nur Coaches können Trainings anlegen.', 403);
 	if (!isCategory(input.category)) throw new UserError('Bitte wähl eine Kategorie.');
 	if (!isISODate(input.date)) throw new UserError('Bitte gib ein gültiges Datum ein.');
 	const startTime = input.startTime || null;
@@ -308,8 +308,14 @@ async function validateTraining(
 		throw new UserError('Das Ende muss nach dem Beginn liegen.');
 	if (endTime && !startTime) throw new UserError('Bitte gib auch eine Startzeit an.');
 
-	const athleteIds = [...new Set(input.athleteIds.filter(Boolean))];
-	if (input.groupId) {
+	let athleteIds = [...new Set(input.athleteIds.filter(Boolean))];
+	let allAthletes = input.allAthletes;
+	if (!isCoach(coach)) {
+		// Athlet:innen: eigenes Training, immer nur für sich selbst
+		if (input.groupId) throw new UserError('Gruppentrainings können nur Coaches anlegen.', 403);
+		allAthletes = false;
+		athleteIds = [coach.id];
+	} else if (input.groupId) {
 		if (!(await canManageGroup(db, coach, input.groupId)))
 			throw new UserError('Du darfst in dieser Gruppe keine Trainings anlegen.', 403);
 		if (!input.allAthletes) {
@@ -372,8 +378,8 @@ async function validateTraining(
 		startTime,
 		endTime,
 		plan: clean(input.plan, 5000, 'Der Trainingsplan'),
-		allAthletes: !!input.groupId && input.allAthletes,
-		athleteIds: input.allAthletes ? [] : athleteIds,
+		allAthletes: !!input.groupId && allAthletes,
+		athleteIds: allAthletes ? [] : athleteIds,
 		exercises,
 		extraDates
 	};
@@ -458,7 +464,7 @@ export async function updateTraining(
 	input: TrainingInput
 ) {
 	const ev = await getEvent(db, id);
-	if (!ev || ev.type !== 'training' || !isCoach(coach) || !(await canEditEvent(db, coach, ev)))
+	if (!ev || ev.type !== 'training' || !(await canEditEvent(db, coach, ev)))
 		throw new UserError('Du darfst diese Einheit nicht bearbeiten.', 403);
 	// Die Gruppe einer bestehenden Einheit bleibt gleich
 	const v = await validateTraining(

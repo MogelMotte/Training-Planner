@@ -13,7 +13,7 @@
 <PageHeader title={data.isCopy ? 'Training duplizieren' : 'Neues Training'} />
 
 <div class="mx-auto max-w-2xl px-4 py-4 md:px-8">
-	{#if !data.groups.length && !data.connected.length}
+	{#if !data.selfOnly && !data.groups.length && !data.connected.length}
 		<EmptyState
 			icon={Users}
 			title="Noch keine Athlet:innen"
@@ -31,6 +31,7 @@
 			defaults={data.defaults}
 			error={form?.message}
 			cancelHref="/kalender?datum={data.values.date}"
+			selfOnly={data.selfOnly}
 		/>
 	{/if}
 </div>

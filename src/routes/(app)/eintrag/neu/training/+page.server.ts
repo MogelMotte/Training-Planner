@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { isISODate, todayISO } from '#lib/dates.ts';
 import { db } from '#lib/server/env.ts';
 import { userMessage } from '#lib/server/errors.ts';
-import { requireCoach } from '#lib/server/guard.ts';
+import { requireUser } from '#lib/server/guard.ts';
 import {
 	athletesForEvents,
 	canViewEvent,
@@ -19,7 +19,7 @@ import type { TrainingValues } from '#lib/training.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
-	const coach = requireCoach(locals, url);
+	const coach = requireUser(locals, url);
 	const database = db();
 	const dateParam = url.searchParams.get('datum') ?? '';
 
@@ -43,7 +43,9 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 				allAthletes: copy.all_athletes === 1,
 				athleteIds: copyAthletes.map((a) => a.id)
 			}
-		: calendarAudience(options, url, cookies);
+		: coach.role === 'coach'
+			? calendarAudience(options, url, cookies)
+			: { groupId: null, allAthletes: false, athleteIds: [coach.id] };
 
 	const values: TrainingValues = {
 		groupId: preset.groupId,
@@ -64,12 +66,12 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			weightKg: e.weight_kg
 		}))
 	};
-	return { ...options, values, isCopy: !!copy };
+	return { ...options, values, isCopy: !!copy, selfOnly: coach.role !== 'coach' };
 };
 
 export const actions: Actions = {
 	default: async ({ request, locals }) => {
-		const coach = requireCoach(locals);
+		const coach = requireUser(locals);
 		const input = parseTrainingForm(await request.formData());
 		let ids: string[];
 		try {

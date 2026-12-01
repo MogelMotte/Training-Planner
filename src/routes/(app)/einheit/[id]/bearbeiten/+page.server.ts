@@ -28,7 +28,6 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 	const athletes = (await athletesForEvents(database, [ev.id])).get(ev.id) ?? [];
 
 	if (ev.type === 'training') {
-		if (user.role !== 'coach') error(403, 'Kein Zugriff.');
 		const exercises = await getEventExercises(database, ev.id);
 		const options = await trainingFormOptions(
 			database,
@@ -56,7 +55,13 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 				weightKg: e.weight_kg
 			}))
 		};
-		return { kind: 'training' as const, id: ev.id, values, ...options };
+		return {
+			kind: 'training' as const,
+			id: ev.id,
+			values,
+			...options,
+			selfOnly: user.role !== 'coach'
+		};
 	}
 
 	const type = ev.type;

@@ -154,7 +154,8 @@ describe('Kraft-Übungen', () => {
 		expect((await createExercise(t.db, coach, 'bulgarian split squats')).id).toBe(own.id);
 		expect((await createExercise(t.db, coach, 'squats')).id).toBe('std-squats');
 		const foreign = await createExercise(t.db, stranger, 'Geheimübung');
-		await expect(createExercise(t.db, mia, 'Hack')).rejects.toThrow(UserError);
+		// Athlet:innen haben eine eigene kleine Übungsliste
+		expect((await createExercise(t.db, mia, 'Hack')).standard).toBe(false);
 
 		const ex = (exerciseId: string) => ({
 			exerciseId,
@@ -253,5 +254,44 @@ describe('Mehrere Gruppen', () => {
 		expect(await listVisibleEvents(t.db, coach, '2026-12-21', '2026-12-21')).toHaveLength(
 			before.length
 		);
+	});
+});
+
+describe('Eigene Trainings von Athlet:innen', () => {
+	it('nur für sich selbst, sichtbar für die eigenen Coaches', async () => {
+		// Gruppentraining: nicht erlaubt
+		await expect(createTraining(t.db, mia, base())).rejects.toThrow(/nur Coaches/);
+		// andere Personen werden ignoriert → immer nur für sich selbst
+		const [id] = await createTraining(
+			t.db,
+			mia,
+			base({ groupId: null, allAthletes: false, athleteIds: [leo.id], date: '2026-12-03' })
+		);
+		const ev = (await getEvent(t.db, id))!;
+		expect(ev.group_id).toBeNull();
+		expect(ev.created_by).toBe(mia.id);
+		const seen = async (u: User) =>
+			(await listVisibleEvents(t.db, u, '2026-12-03', '2026-12-03')).some((e) => e.id === id);
+		expect(await seen(mia)).toBe(true);
+		expect(await seen(coach)).toBe(true); // verbundener Coach
+		expect(await canViewEvent(t.db, coach, ev)).toBe(true);
+		expect(await seen(leo)).toBe(false); // gleiche Gruppe, aber privat
+		expect(await canViewEvent(t.db, leo, ev)).toBe(false);
+		expect(await seen(stranger)).toBe(false);
+
+		// bearbeiten/löschen: nur Mia selbst
+		expect(await canEditEvent(t.db, mia, ev)).toBe(true);
+		expect(await canEditEvent(t.db, coach, ev)).toBe(false);
+		await updateTraining(t.db, mia, id, base({ groupId: null, title: 'Eigenes', athleteIds: [] }));
+		expect((await getEvent(t.db, id))!.title).toBe('Eigenes');
+		await expect(deleteEvent(t.db, leo, id)).rejects.toThrow(UserError);
+		await deleteEvent(t.db, mia, id);
+		expect(await getEvent(t.db, id)).toBeNull();
+	});
+
+	it('Trainings der Coaches bleiben für Athlet:innen schreibgeschützt', async () => {
+		const [id] = await createTraining(t.db, coach, base({ date: '2026-12-04' }));
+		await expect(updateTraining(t.db, mia, id, base({ title: 'X' }))).rejects.toThrow(UserError);
+		await expect(deleteEvent(t.db, mia, id)).rejects.toThrow(UserError);
 	});
 });

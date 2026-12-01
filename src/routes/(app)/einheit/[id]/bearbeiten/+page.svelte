@@ -26,6 +26,7 @@
 			defaults={data.defaults}
 			error={form?.message}
 			cancelHref="/einheit/{data.id}"
+			selfOnly={data.selfOnly}
 		/>
 	{:else}
 		<EntryForm

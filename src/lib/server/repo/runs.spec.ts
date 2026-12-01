@@ -194,12 +194,8 @@ describe('Entlastung', () => {
 			{ kg: 5, best: 5700, avg: 5700, count: 1 },
 			{ kg: 10, best: 5200, avg: 5300, count: 2 }
 		]);
-		expect(s.assistDaily).toEqual(
-			expect.arrayContaining([
-				{ date: '2026-12-08', kg: 10, time_ms: 5200 },
-				{ date: '2026-12-08', kg: 5, time_ms: 5700 }
-			])
-		);
+		// ein Punkt pro Tag: der schnellste Entlastungslauf samt Gewicht
+		expect(s.assistDaily).toEqual([{ date: '2026-12-08', kg: 10, time_ms: 5200 }]);
 
 		// Entlastung nachträglich entfernen → zählt wieder normal
 		const assisted = day2.find((r) => r.assist_kg === 5)!;

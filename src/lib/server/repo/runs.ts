@@ -278,13 +278,12 @@ export function computeStats(runs: StatsRun[]) {
 		if (cur === undefined || r.time_ms! < cur) bestByDay.set(r.date, r.time_ms!);
 	}
 
-	// Mit Entlastung: Tagesbestzeit pro Gewicht (damit man Gleiches mit Gleichem vergleicht)
+	// Mit Entlastung: pro Tag der schnellste Lauf (egal mit welchem Gewicht) und sein Gewicht
 	const assistBest = new Map<string, { date: string; kg: number; time_ms: number }>();
 	for (const r of assisted) {
-		const key = `${r.date}|${r.assist_kg}`;
-		const cur = assistBest.get(key);
+		const cur = assistBest.get(r.date);
 		if (!cur || r.time_ms! < cur.time_ms)
-			assistBest.set(key, { date: r.date, kg: r.assist_kg!, time_ms: r.time_ms! });
+			assistBest.set(r.date, { date: r.date, kg: r.assist_kg!, time_ms: r.time_ms! });
 	}
 	const byKg = new Map<number, number[]>();
 	for (const r of assisted) byKg.set(r.assist_kg!, [...(byKg.get(r.assist_kg!) ?? []), r.time_ms!]);
@@ -302,7 +301,8 @@ export function computeStats(runs: StatsRun[]) {
 		fallsByPart,
 		daily: [...bestByDay].map(([date, time_ms]) => ({ date, time_ms })),
 		assistedCount: assisted.length,
-		assistDaily: [...assistBest.values()],
+		/** Pro Tag: schnellster Lauf mit Entlastung und dessen Gewicht (nach Datum) */
+		assistDaily: [...assistBest.values()].sort((a, b) => a.date.localeCompare(b.date)),
 		/** Pro Gewicht: Bestzeit, Schnitt, Anzahl (leichteste Entlastung zuerst) */
 		assistByKg: [...byKg]
 			.sort((a, b) => a[0] - b[0])

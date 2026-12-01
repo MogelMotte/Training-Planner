@@ -10,6 +10,7 @@
 <VideoAnalyzer
 	videoId={data.video.id}
 	src="/api/videos/{data.video.id}/datei"
+	poster={data.video.thumb ? `/api/videos/${data.video.id}/bild` : undefined}
 	title={data.video.title}
 	subtitle={data.video.subtitle}
 	closeHref="/videos/{data.video.id}"

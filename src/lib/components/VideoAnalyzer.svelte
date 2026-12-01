@@ -29,12 +29,15 @@
 	let {
 		videoId,
 		src,
+		poster,
 		title,
 		subtitle,
 		closeHref
 	}: {
 		videoId: string;
 		src: string;
+		/** Vorschaubild, solange noch nichts geladen ist */
+		poster?: string;
 		title: string;
 		subtitle: string;
 		closeHref: string;
@@ -76,6 +79,28 @@
 		if (!playing) setTime(current);
 	}
 
+	let rebuilt = false;
+
+	/** Gespeicherte Bilder lassen sich nicht anzeigen: verwerfen und einmal neu berechnen. */
+	async function rebuild() {
+		const { forgetFrames } = await import('#lib/video/frame-store.ts');
+		await forgetFrames(videoId);
+		for (const b of bitmaps.values()) if ('close' in b) b.close();
+		bitmaps.clear();
+		frames = [];
+		frameCount = 0;
+		shownIndex = -1;
+		mode = 'video';
+		seekVideo(current);
+		if (rebuilt) {
+			status = 'video-only';
+			return;
+		}
+		rebuilt = true;
+		status = 'loading';
+		await load();
+	}
+
 	async function load() {
 		// Schon einmal vorbereitet? Dann sofort loslegen (Arbeitsspeicher oder Gerät).
 		const { framesInMemory, getFrames } = await import('#lib/video/frame-store.ts');
@@ -92,6 +117,8 @@
 				decodeProgress = p;
 				frames = list;
 				frameCount = list.length;
+				// Erste fertige Bilder gleich zeigen (sonst bliebe es auf dem iPhone schwarz)
+				if (shownIndex < 0 && list.length && !playing) setTime(current);
 			}
 		});
 		unsubscribe = job.unsubscribe;
@@ -139,10 +166,29 @@
 	let speed = $state(1);
 
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- reiner Zwischenspeicher, nicht für die Anzeige
-	const bitmaps = new Map<number, ImageBitmap>();
+	const bitmaps = new Map<number, ImageBitmap | HTMLImageElement>();
+	let failures = 0;
 	let drawingFrame = false;
 	let wantedIndex: number | null = null;
 	let shownIndex = $state(-1);
+
+	/** JPEG → Bild; falls createImageBitmap scheitert (ältere iPhones), über ein <img>. */
+	async function decodeImage(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
+		if (!blob.size) throw new Error('leer');
+		try {
+			return await createImageBitmap(blob);
+		} catch {
+			const url = URL.createObjectURL(blob);
+			try {
+				const img = new Image();
+				img.src = url;
+				await img.decode();
+				return img;
+			} finally {
+				URL.revokeObjectURL(url);
+			}
+		}
+	}
 
 	async function showIndex(i: number) {
 		wantedIndex = i;
@@ -156,17 +202,31 @@
 				if (!f || !canvas) continue;
 				let bmp = bitmaps.get(j);
 				if (!bmp) {
-					bmp = await createImageBitmap(f.jpeg);
+					try {
+						bmp = await decodeImage(f.jpeg);
+					} catch {
+						failures++;
+						// Bilder kaputt (z. B. Speicher nach Neustart nicht lesbar) → neu berechnen
+						if (shownIndex < 0 || failures >= 3) {
+							failures = 0;
+							void rebuild();
+							return;
+						}
+						continue;
+					}
 					bitmaps.set(j, bmp);
 					// kleiner Zwischenspeicher, älteste zuerst raus
 					if (bitmaps.size > 40) {
 						const oldest = bitmaps.keys().next().value as number;
-						bitmaps.get(oldest)?.close();
+						const old = bitmaps.get(oldest);
+						if (old && 'close' in old) old.close();
 						bitmaps.delete(oldest);
 					}
 				}
-				if (canvas.width !== bmp.width) canvas.width = bmp.width;
-				if (canvas.height !== bmp.height) canvas.height = bmp.height;
+				const w = 'naturalWidth' in bmp ? bmp.naturalWidth : bmp.width;
+				const h = 'naturalHeight' in bmp ? bmp.naturalHeight : bmp.height;
+				if (canvas.width !== w) canvas.width = w;
+				if (canvas.height !== h) canvas.height = h;
 				canvas.getContext('2d')?.drawImage(bmp, 0, 0);
 				shownIndex = j;
 			}
@@ -519,7 +579,7 @@
 			unsubscribe();
 			cancelAnimationFrame(raf);
 			cancelAnimationFrame(flingRaf);
-			for (const b of bitmaps.values()) b.close();
+			for (const b of bitmaps.values()) if ('close' in b) b.close();
 		};
 	});
 </script>
@@ -538,7 +598,8 @@
 		>
 			<video
 				bind:this={video}
-				{src}
+				src="{src}#t=0.001"
+				{poster}
 				preload="metadata"
 				class="absolute inset-0 size-full {mode === 'video' ? '' : 'invisible'}"
 				playsinline

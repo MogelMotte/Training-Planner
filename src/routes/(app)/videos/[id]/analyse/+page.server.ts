@@ -20,6 +20,7 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		video: {
 			id: v.id,
 			title: v.athlete_name,
+			thumb: !!v.thumb_key,
 			subtitle: [labelShortDate(v.event_date), label, run].filter(Boolean).join(' · ')
 		}
 	};

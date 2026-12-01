@@ -1,25 +1,42 @@
 <script lang="ts">
 	/**
-	 * Interaktive Wandkarte: Griffe, Tritte, Standflächen (und Buzzer) antippen,
-	 * um Notizen genau zu dieser Stelle zu sehen oder zu schreiben.
+	 * Interaktive Wandkarte (maßstabsgetreu nach IFSC-Plan): Griffe, Tritte, Standflächen
+	 * und Buzzer antippen, um Notizen genau zu dieser Stelle zu sehen oder zu schreiben.
 	 * Stellen mit Notizen bekommen eine Zahl.
 	 */
-	import { MAP_HEIGHT, MAP_WIDTH, WALL_VIEWS, type Spot, type WallView } from '#lib/wall.ts';
+	import { HOLES, PANEL, SPOTS, VIEWS, type Spot, type WallNotePart } from '#lib/wall.ts';
 
 	let {
 		view,
 		counts = {},
 		selected = $bindable(null)
-	}: { view: WallView; counts?: Record<string, number>; selected?: string | null } = $props();
+	}: { view: WallNotePart; counts?: Record<string, number>; selected?: string | null } = $props();
 
-	const spots = $derived(WALL_VIEWS[view].spots);
+	const v = $derived(VIEWS[view]);
+	const height = $derived(v.top - v.bottom);
+	/** y (mm von unten) → SVG-y (von oben) */
+	const Y = (y: number) => v.top - y;
+	const inView = (x: number, y: number, pad = 0) =>
+		x >= v.x - pad && x <= v.x + v.width + pad && y >= v.bottom - pad && y <= v.top + pad;
+
+	const holes = $derived(HOLES.filter((h) => inView(h.x, h.y)));
 	// Zeichenreihenfolge: Flächen unten, dann Tritte, dann Griffe
 	const ORDER = { stand: 0, buzzer: 0, foot: 1, hold: 2 } as const;
-	const sorted = $derived([...spots].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]));
+	const spots = $derived(
+		SPOTS.filter((s) => inView(s.x, s.y, 250)).sort((a, b) => ORDER[a.kind] - ORDER[b.kind])
+	);
+	const panelRows = $derived(
+		Array.from({ length: 11 }, (_, i) => i * PANEL).filter((y) => y > v.bottom && y < v.top)
+	);
+	const panelLabels = $derived(
+		Array.from({ length: 10 }, (_, i) => i).filter(
+			(i) => (i + 1) * PANEL > v.bottom + 200 && i * PANEL < v.top - 200
+		)
+	);
 
-	// Speed-Griff: vier Spitzen, eine davon mit rundem Ende
+	// IFSC-Speedgriff: Spitze in Richtung +x (Ausrichtung laut Plan), rundes Ende gegenüber
 	const HOLD =
-		'M0,-8.5 C1.8,-3 3,-1.8 8.5,0 C3,1.8 1.8,3 0,8.5 C-1.8,3 -3,1.8 -8.5,0 C-3,-1.8 -1.8,-3 0,-8.5Z';
+		'M190,0 C70,18 40,35 -5,118 C-25,45 -55,32 -112,26 A34,34 0 1 1 -112,-26 C-55,-32 -25,-45 -5,-118 C40,-35 70,-18 190,0 Z';
 
 	function select(s: Spot) {
 		selected = selected === s.id ? null : s.id;
@@ -34,36 +51,81 @@
 </script>
 
 <svg
-	viewBox="-2 -2 {MAP_WIDTH + 4} {MAP_HEIGHT + 4}"
-	class="mx-auto block w-full max-w-sm touch-manipulation select-none"
+	viewBox="{v.x} 0 {v.width} {height}"
+	class="mx-auto block w-full touch-manipulation select-none"
 	style="max-height: 72dvh"
 	role="group"
 	aria-label="Wandkarte"
 >
-	<defs>
-		<pattern id="wall-dots" width="5.45" height="5.45" patternUnits="userSpaceOnUse">
-			<circle cx="2.7" cy="2.7" r="0.45" fill="var(--muted)" opacity="0.55" />
-		</pattern>
-	</defs>
 	<rect
-		x="0"
+		x={v.x}
 		y="0"
-		width={MAP_WIDTH}
-		height={MAP_HEIGHT}
-		rx="6"
+		width={v.width}
+		{height}
+		rx="80"
 		fill="var(--surface-2)"
 		stroke="var(--border)"
-		stroke-width="0.4"
+		stroke-width="8"
 	/>
-	<rect x="0" y="0" width={MAP_WIDTH} height={MAP_HEIGHT} rx="6" fill="url(#wall-dots)" />
 
-	{#each sorted as s (s.id)}
+	<!-- Panelgrenzen und Lochraster -->
+	<line
+		x1={PANEL}
+		x2={PANEL}
+		y1="0"
+		y2={height}
+		stroke="var(--border)"
+		stroke-width="10"
+		opacity="0.7"
+	/>
+	{#each panelRows as py (py)}
+		<line
+			x1={v.x}
+			x2={v.x + v.width}
+			y1={Y(py)}
+			y2={Y(py)}
+			stroke="var(--border)"
+			stroke-width="8"
+			opacity="0.7"
+		/>
+	{/each}
+	{#each holes as h (`${h.x}-${h.y}`)}
+		<circle cx={h.x} cy={Y(h.y)} r="11" fill="var(--muted)" opacity="0.45" />
+	{/each}
+	{#each panelLabels as i (i)}
+		<text
+			x={v.x + 40}
+			y={Y(i * PANEL) - 40}
+			font-size="80"
+			font-weight="600"
+			fill="var(--muted)"
+			opacity="0.7"
+		>
+			SN{i + 1}
+		</text>
+		<text
+			x={v.x + v.width - 40}
+			y={Y(i * PANEL) - 40}
+			text-anchor="end"
+			font-size="80"
+			font-weight="600"
+			fill="var(--muted)"
+			opacity="0.7"
+		>
+			DX{i + 1}
+		</text>
+	{/each}
+
+	{#each spots as s (s.id)}
 		{@const active = selected === s.id}
 		{@const n = counts[s.id] ?? 0}
+		{@const cy = Y(s.y)}
 		<g
 			role="button"
 			tabindex="0"
-			aria-label="{s.label}{n ? `, ${n} Notiz${n === 1 ? '' : 'en'}` : ''}"
+			aria-label="{s.label}{s.code ? ` (${s.code})` : ''}{n
+				? `, ${n} Notiz${n === 1 ? '' : 'en'}`
+				: ''}"
 			aria-pressed={active}
 			class="cursor-pointer outline-none"
 			onclick={() => select(s)}
@@ -72,26 +134,26 @@
 			{#if s.kind === 'stand' || s.kind === 'buzzer'}
 				<rect
 					x={s.x - s.w! / 2}
-					y={s.y - s.h! / 2}
+					y={cy - s.h! / 2}
 					width={s.w}
 					height={s.h}
-					rx={s.kind === 'buzzer' ? 2 : 4}
-					transform="rotate({s.rot ?? 0} {s.x} {s.y})"
+					rx={s.kind === 'buzzer' ? 30 : 90}
+					transform="rotate({s.rot} {s.x} {cy})"
 					fill={active
 						? 'color-mix(in srgb, var(--accent) 30%, transparent)'
 						: s.kind === 'buzzer'
 							? 'var(--surface)'
-							: 'color-mix(in srgb, var(--muted) 22%, transparent)'}
+							: 'color-mix(in srgb, var(--muted) 20%, transparent)'}
 					stroke={active ? 'var(--accent)' : 'var(--muted)'}
-					stroke-width={active ? 0.9 : 0.4}
-					stroke-dasharray={s.kind === 'stand' && !active ? '1.5 1.2' : undefined}
+					stroke-width={active ? 20 : 9}
+					stroke-dasharray={s.kind === 'stand' && !active ? '36 28' : undefined}
 				/>
 				{#if s.kind === 'buzzer'}
 					<text
 						x={s.x}
-						y={s.y + 1.3}
+						y={cy + 28}
 						text-anchor="middle"
-						font-size="3.6"
+						font-size="80"
 						font-weight="700"
 						fill="var(--muted)"
 					>
@@ -100,44 +162,44 @@
 				{/if}
 			{:else if s.kind === 'foot'}
 				<!-- größere unsichtbare Tippfläche -->
-				<circle cx={s.x} cy={s.y} r="5" fill="transparent" />
+				<circle cx={s.x} {cy} r="130" fill="transparent" />
 				<ellipse
 					cx={s.x}
-					cy={s.y}
-					rx="2.2"
-					ry="1.9"
-					transform="rotate(-20 {s.x} {s.y})"
+					{cy}
+					rx="62"
+					ry="48"
+					transform="rotate({s.rot} {s.x} {cy})"
 					fill={active ? 'var(--accent)' : 'var(--muted)'}
-					opacity={active ? 1 : 0.75}
+					opacity={active ? 1 : 0.8}
 				/>
 			{:else}
-				<circle cx={s.x} cy={s.y} r="8" fill="transparent" />
-				<g transform="translate({s.x} {s.y}) rotate({s.rot ?? 0})">
-					<path
-						d={HOLD}
-						fill={active ? 'var(--accent)' : 'var(--muted)'}
-						opacity={active ? 1 : 0.8}
-						stroke={active ? 'var(--accent)' : 'none'}
-						stroke-width="0.6"
-					/>
-					<circle cx="7.2" cy="0" r="1.6" fill={active ? 'var(--accent)' : 'var(--muted)'} />
-				</g>
+				<circle cx={s.x} {cy} r="210" fill="transparent" />
+				<path
+					d={HOLD}
+					transform="translate({s.x} {cy}) rotate({s.rot})"
+					fill={active ? 'var(--accent)' : 'var(--muted)'}
+					opacity={active ? 1 : 0.85}
+					stroke={active ? 'var(--text)' : 'none'}
+					stroke-width="10"
+				/>
 			{/if}
 
 			{#if n}
+				{@const bx = s.x + (s.kind === 'hold' ? 150 : 95)}
+				{@const by = cy - (s.kind === 'hold' ? 150 : 95)}
 				<circle
-					cx={s.x + (s.kind === 'hold' ? 6 : 4)}
-					cy={s.y - (s.kind === 'hold' ? 6 : 4)}
-					r="3"
+					cx={bx}
+					cy={by}
+					r="68"
 					fill="var(--accent)"
 					stroke="var(--surface)"
-					stroke-width="0.6"
+					stroke-width="14"
 				/>
 				<text
-					x={s.x + (s.kind === 'hold' ? 6 : 4)}
-					y={s.y - (s.kind === 'hold' ? 6 : 4) + 1.2}
+					x={bx}
+					y={by + 30}
 					text-anchor="middle"
-					font-size="3.4"
+					font-size="86"
 					font-weight="800"
 					fill="var(--accent-contrast)"
 				>

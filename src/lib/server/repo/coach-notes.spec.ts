@@ -198,25 +198,21 @@ describe('Einträge von Athlet:innen selbst', () => {
 
 describe('Notizen an einer Stelle der Wand', () => {
 	it('speichert die Stelle und prüft, ob sie zum Wandpart passt', async () => {
-		await addNote(
-			t.db,
-			coach,
-			note({ topic: 'leiter', spot: 'leiter_mid-g1', text: 'Daumen drauf' })
+		// SN3 G4 (Griff 4 laut IFSC-Plan) gehört zu „Leiter + Mid-Skip“, nicht zum Tomoa-Skip
+		await addNote(t.db, coach, note({ topic: 'leiter_mid', spot: 'SN3-G4', text: 'Daumen drauf' }));
+		await expect(addNote(t.db, coach, note({ topic: 'tomoa', spot: 'SN3-G4' }))).rejects.toThrow(
+			/Stelle/
 		);
-		// Griff 1 im Ausschnitt Leiter & Mid gehört zur Leiter, nicht zum Tomoa
-		await expect(
-			addNote(t.db, coach, note({ topic: 'tomoa', spot: 'leiter_mid-g1' }))
-		).rejects.toThrow(/Stelle/);
 		await expect(addNote(t.db, coach, note({ spot: 'gibtsnicht' }))).rejects.toThrow(/Stelle/);
 		await expect(
-			addNote(t.db, coach, note({ area: 'kraft', topic: 'sonstiges', spot: 'leiter_mid-g1' }))
+			addNote(t.db, coach, note({ area: 'kraft', topic: 'sonstiges', spot: 'SN3-G4' }))
 		).rejects.toThrow(/Stelle/);
 		const notes = await listNotes(t.db, mia.id);
 		expect(notes.find((n) => n.text === 'Daumen drauf')).toMatchObject({
-			topic: 'leiter',
-			spot: 'leiter_mid-g1'
+			topic: 'leiter_mid',
+			spot: 'SN3-G4'
 		});
 		const notif = await listNotifications(t.db, mia.id);
-		expect(notif.some((n) => n.data.topic === 'Leiter · Griff 1')).toBe(true);
+		expect(notif.some((n) => n.data.topic === 'Leiter + Mid-Skip · Griff 4')).toBe(true);
 	});
 });

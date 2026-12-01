@@ -8,6 +8,7 @@
 <svelte:head><title>Analyse · {data.video.title} · Speed Planner</title></svelte:head>
 
 <VideoAnalyzer
+	videoId={data.video.id}
 	src="/api/videos/{data.video.id}/datei"
 	title={data.video.title}
 	subtitle={data.video.subtitle}

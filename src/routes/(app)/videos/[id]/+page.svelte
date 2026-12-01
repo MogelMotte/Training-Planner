@@ -33,6 +33,12 @@
 	// Handy-Ansicht erst nach dem Laden festlegen (Server kennt die Bildschirmgröße nicht)
 	let mobile = $state(false);
 	onMount(() => {
+		// Analyse schon im Hintergrund vorbereiten – dann ist sie beim Antippen sofort da
+		const prep = setTimeout(() => {
+			void import('#lib/video/frame-store.ts').then((m) =>
+				m.prepareFrames(v.id, `/api/videos/${v.id}/datei`)
+			);
+		}, 800);
 		const mq = window.matchMedia('(max-width: 767px)');
 		mobile = mq.matches;
 		const onChange = () => (mobile = mq.matches);
@@ -44,7 +50,10 @@
 		} catch {
 			canShareFiles = false;
 		}
-		return () => mq.removeEventListener('change', onChange);
+		return () => {
+			clearTimeout(prep);
+			mq.removeEventListener('change', onChange);
+		};
 	});
 
 	async function share() {

@@ -24,14 +24,21 @@
 	} from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { angleAt, frameIndexAt } from '#lib/video/analysis.ts';
-	import type { Frame } from '#lib/video/frames.ts';
+	import type { Frame, FrameSet } from '#lib/video/frames.ts';
 
 	let {
+		videoId,
 		src,
 		title,
 		subtitle,
 		closeHref
-	}: { src: string; title: string; subtitle: string; closeHref: string } = $props();
+	}: {
+		videoId: string;
+		src: string;
+		title: string;
+		subtitle: string;
+		closeHref: string;
+	} = $props();
 
 	// ---------------------------------------------------------------------------------
 	// Laden und Bilder vorbereiten
@@ -40,7 +47,6 @@
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let stage = $state<HTMLDivElement | null>(null);
 	let root = $state<HTMLDivElement | null>(null);
-	let objectUrl = $state('');
 	let loadProgress = $state(0);
 	let decodeProgress = $state(0);
 	let status = $state<'loading' | 'decoding' | 'ready' | 'video-only' | 'error'>('loading');
@@ -52,57 +58,50 @@
 	let natW = $state(0);
 	let natH = $state(0);
 	let duration = $state(0);
-	const controller = new AbortController();
+	let unsubscribe = () => {};
+	let destroyed = false;
 
 	const lastDecoded = () => (frames.length ? frames[frames.length - 1].t : -1);
 
-	async function load() {
-		try {
-			const res = await fetch(src, { signal: controller.signal });
-			if (!res.ok || !res.body) throw new Error();
-			const total = Number(res.headers.get('content-length')) || 0;
-			const reader = res.body.getReader();
-			const chunks: BlobPart[] = [];
-			let received = 0;
-			for (;;) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				chunks.push(value);
-				received += value.byteLength;
-				if (total) loadProgress = received / total;
-			}
-			const blob = new Blob(chunks, { type: 'video/mp4' });
-			objectUrl = URL.createObjectURL(blob);
-			status = 'decoding';
-			const { decodeFrames } = await import('#lib/video/frames.ts');
-			const result = await decodeFrames(
-				blob,
-				(p, list) => {
-					decodeProgress = p;
-					frames = list;
-					frameCount = list.length;
-				},
-				controller.signal
-			);
-			if (controller.signal.aborted) return;
-			if (!result || !result.frames.length) {
-				status = 'video-only';
-				return;
-			}
-			frames = result.frames;
-			frameCount = frames.length;
-			if (!natW) {
-				natW = result.width;
-				natH = result.height;
-			}
-			duration = Math.max(duration, frames[frames.length - 1].t);
-			status = 'ready';
-			if (!playing) setTime(current);
-		} catch {
-			if (controller.signal.aborted) return;
-			status = 'error';
-			errorText = 'Das Video konnte nicht geladen werden.';
+	/** Fertige Bilder übernehmen (sofort aus dem Speicher oder nach dem Berechnen). */
+	function useFrames(result: FrameSet) {
+		frames = result.frames;
+		frameCount = frames.length;
+		if (!natW) {
+			natW = result.width;
+			natH = result.height;
 		}
+		duration = Math.max(duration, result.duration, frames[frames.length - 1].t);
+		status = 'ready';
+		if (!playing) setTime(current);
+	}
+
+	async function load() {
+		// Schon einmal vorbereitet? Dann sofort loslegen (Arbeitsspeicher oder Gerät).
+		const { framesInMemory, getFrames } = await import('#lib/video/frame-store.ts');
+		const cached = framesInMemory(videoId);
+		if (cached) {
+			useFrames(cached);
+			return;
+		}
+		const job = getFrames(videoId, src, (phase, p, list) => {
+			if (status === 'ready') return;
+			status = phase === 'download' ? 'loading' : 'decoding';
+			if (phase === 'download') loadProgress = p;
+			else {
+				decodeProgress = p;
+				frames = list;
+				frameCount = list.length;
+			}
+		});
+		unsubscribe = job.unsubscribe;
+		const result = await job.promise;
+		if (destroyed) return;
+		if (!result?.frames.length) {
+			status = 'video-only';
+			return;
+		}
+		useFrames(result);
 	}
 
 	function onMeta() {
@@ -516,11 +515,11 @@
 		return () => {
 			ro.disconnect();
 			root?.removeEventListener('touchmove', block);
-			controller.abort();
+			destroyed = true;
+			unsubscribe();
 			cancelAnimationFrame(raf);
 			cancelAnimationFrame(flingRaf);
 			for (const b of bitmaps.values()) b.close();
-			if (objectUrl) URL.revokeObjectURL(objectUrl);
 		};
 	});
 </script>
@@ -539,11 +538,11 @@
 		>
 			<video
 				bind:this={video}
-				src={objectUrl || undefined}
+				{src}
+				preload="metadata"
 				class="absolute inset-0 size-full {mode === 'video' ? '' : 'invisible'}"
 				playsinline
 				muted
-				preload="auto"
 				onloadedmetadata={onMeta}
 				onseeked={onSeeked}
 				onended={() => pause()}

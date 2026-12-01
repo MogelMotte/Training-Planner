@@ -839,6 +839,9 @@ export async function completeRecording(
 const VISIBLE_SQL = `EXISTS (SELECT 1 FROM station_recording_access a WHERE a.recording_id = r.id
 	AND (a.athlete_id = ?1 OR a.athlete_id IN (SELECT athlete_id FROM coach_athletes WHERE coach_id = ?1)))`;
 
+/** SQL: hat ?1 die Aufnahme für sich ausgeblendet? */
+const NOT_HIDDEN_SQL = `NOT EXISTS (SELECT 1 FROM station_recording_hidden h WHERE h.recording_id = r.id AND h.user_id = ?1)`;
+
 export interface PoolLane {
 	lane: number;
 	name: string;
@@ -879,7 +882,7 @@ export async function listPool(db: D1Database, user: User, now = Date.now()) {
 		.prepare(
 			`SELECT r.id, r.started_at, r.expires_at, r.mode, r.end_reason, r.thumb_key, r.duration_ms
 			 FROM station_recordings r
-			 WHERE r.status = 'ready' AND r.expires_at > ?2 AND ${VISIBLE_SQL}
+			 WHERE r.status = 'ready' AND r.expires_at > ?2 AND ${VISIBLE_SQL} AND ${NOT_HIDDEN_SQL}
 			 ORDER BY r.started_at DESC LIMIT 150`
 		)
 		.bind(user.id, now)
@@ -1213,12 +1216,43 @@ export async function unclaimLane(
 	]);
 }
 
+/**
+ * Aufnahme nur für sich selbst ausblenden (Ordnung im Pool) – oder wieder einblenden.
+ * Für alle anderen bleibt sie sichtbar; zugeordnete Runs/Videos sind davon nicht betroffen.
+ */
+export async function setRecordingHidden(
+	db: D1Database,
+	user: User,
+	recordingId: string,
+	hidden: boolean,
+	now = Date.now()
+) {
+	if (!UUID_RE.test(recordingId)) throw new UserError('Aufnahme nicht gefunden.', 404);
+	const visible = await db
+		.prepare(`SELECT 1 FROM station_recordings r WHERE r.id = ?2 AND ${VISIBLE_SQL}`)
+		.bind(user.id, recordingId)
+		.first();
+	if (!visible) throw new UserError('Aufnahme nicht gefunden.', 404);
+	await (
+		hidden
+			? db
+					.prepare(
+						`INSERT INTO station_recording_hidden (recording_id, user_id, hidden_at) VALUES (?, ?, ?)
+					 ON CONFLICT DO NOTHING`
+					)
+					.bind(recordingId, user.id, now)
+			: db
+					.prepare('DELETE FROM station_recording_hidden WHERE recording_id = ? AND user_id = ?')
+					.bind(recordingId, user.id)
+	).run();
+}
+
 /** Anzahl offener Aufnahmen für das Abzeichen in der Navigation */
 export async function countOpenRecordings(db: D1Database, user: User, now = Date.now()) {
 	const row = await db
 		.prepare(
 			`SELECT COUNT(*) AS n FROM station_recordings r
-			 WHERE r.status = 'ready' AND r.expires_at > ?2 AND ${VISIBLE_SQL}
+			 WHERE r.status = 'ready' AND r.expires_at > ?2 AND ${VISIBLE_SQL} AND ${NOT_HIDDEN_SQL}
 			   AND EXISTS (SELECT 1 FROM station_recording_lanes l WHERE l.recording_id = r.id AND l.claim_key IS NULL)`
 		)
 		.bind(user.id, now)

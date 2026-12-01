@@ -60,14 +60,25 @@ export function buildLenses(
 
 	const out: Lens[] = [];
 	const zoom = main ? zoomOf(main.deviceId) : null;
-	if (ultra) out.push({ key: 'z0.5', label: '0,5×', deviceId: ultra.deviceId, zoom: null });
-	else if (main && zoom && zoom.min <= 0.6)
+	const unknownExtras = back.filter(
+		(d) => d.deviceId !== main?.deviceId && (d.kind === 'unknown' || d.kind === 'wide')
+	);
+
+	// Weitwinkel – je nach Handy 0,5× oder 0,7×:
+	// 1. eigene Ultraweitwinkel-Kamera (Name), 2. Zoom der Hauptkamera unter 1×,
+	// 3. sonst die erste weitere Rückkamera ohne Namen (bei Android meist der Weitwinkel)
+	if (ultra) out.push({ key: 'wide', label: '0,5×', deviceId: ultra.deviceId, zoom: null });
+	else if (main && zoom && zoom.min < 0.95) {
+		const z = Math.round(zoom.min * 10) / 10;
+		out.push({ key: 'wide', label: fmt(z), deviceId: main.deviceId, zoom: zoom.min });
+	} else if (unknownExtras[0]) {
 		out.push({
-			key: 'z0.5',
-			label: '0,5×',
-			deviceId: main.deviceId,
-			zoom: Math.max(0.5, zoom.min)
+			key: 'wide',
+			label: 'Weitwinkel',
+			deviceId: unknownExtras[0].deviceId,
+			zoom: null
 		});
+	}
 	if (main) out.push({ key: 'z1', label: '1×', deviceId: main.deviceId, zoom: zoom ? 1 : null });
 
 	const steps = zoom ? [2, 3, 5].filter((z) => z <= zoom.max + 0.01) : [];
@@ -76,7 +87,7 @@ export function buildLenses(
 	if (tele && !steps.length)
 		out.push({ key: 'tele', label: 'Tele', deviceId: tele.deviceId, zoom: null });
 
-	// weitere Rückkameras, die sich nicht zuordnen lassen (z. B. Android „camera2 2“)
+	// weitere Rückkameras, die sich nicht zuordnen lassen (z. B. Android „camera2 3“)
 	const used = new Set([...out.map((l) => l.deviceId), tele?.deviceId]);
 	let n = 2;
 	for (const d of back)

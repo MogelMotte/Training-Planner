@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ChevronRight, Clapperboard, Video } from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -47,175 +48,177 @@
 	subtitle="{data.videos.length} Video{data.videos.length === 1 ? '' : 's'}"
 />
 
-<div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 md:px-8">
-	<!-- Kamera-Station: offene Aufnahmen bzw. aktive Verbindung -->
-	{#if data.openRecordings || data.stationConnected}
-		<a
-			href="/videos/aufnahmen"
-			class="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-3"
-		>
-			<span
-				class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-contrast"
-			>
-				<Clapperboard class="size-5" />
-			</span>
-			<span class="min-w-0 flex-1">
-				<span class="block font-semibold">
-					{data.openRecordings
-						? `${data.openRecordings} Aufnahme${data.openRecordings === 1 ? '' : 'n'} zum Zuordnen`
-						: 'Mit Kamera-Station verbunden'}
-				</span>
-				<span class="block truncate text-xs text-muted">Von der Kamera-Station</span>
-			</span>
-			<ChevronRight class="size-5 text-muted" />
-		</a>
-	{/if}
-
-	<!-- Gruppierung -->
-	<div class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 sm:w-80" role="tablist">
-		{#each [{ key: 'training', label: 'Nach Training' }, { key: 'athlet', label: 'Nach Athlet:in' }] as g (g.key)}
-			<button
-				type="button"
-				role="tab"
-				aria-selected={data.filters.groupBy === g.key}
-				class="rounded-lg py-2 text-sm font-semibold transition {data.filters.groupBy === g.key
-					? 'bg-surface text-text shadow'
-					: 'text-muted'}"
-				onclick={() => setFilter('gruppe', g.key === 'training' ? '' : g.key)}
-			>
-				{g.label}
-			</button>
-		{/each}
-	</div>
-
-	<!-- Filter kompakt -->
-	<div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-		{#if data.athletes.length > 1}
-			<select
-				class="col-span-2 input min-h-10 py-1 text-sm sm:w-56 {data.filters.athleteId
-					? 'border-accent text-accent'
-					: ''}"
-				aria-label="Athlet:in"
-				value={data.filters.athleteId ?? ''}
-				onchange={(e) => setFilter('athlet', e.currentTarget.value)}
-			>
-				<option value="">Alle Athlet:innen</option>
-				{#each data.athletes as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
-			</select>
-		{/if}
-		<label
-			class="flex items-center gap-2 rounded-xl border border-border bg-surface-2 pl-3 text-xs text-muted"
-		>
-			Von
-			<input
-				class="min-h-10 w-full min-w-0 border-0 bg-transparent py-1 pr-2 pl-0 text-sm text-text focus:ring-0"
-				type="date"
-				value={data.filters.from ?? ''}
-				onchange={(e) => setFilter('von', e.currentTarget.value)}
-			/>
-		</label>
-		<label
-			class="flex items-center gap-2 rounded-xl border border-border bg-surface-2 pl-3 text-xs text-muted"
-		>
-			Bis
-			<input
-				class="min-h-10 w-full min-w-0 border-0 bg-transparent py-1 pr-2 pl-0 text-sm text-text focus:ring-0"
-				type="date"
-				value={data.filters.to ?? ''}
-				onchange={(e) => setFilter('bis', e.currentTarget.value)}
-			/>
-		</label>
-		{#if active}
+<PullToRefresh onRefresh={() => invalidateAll()}>
+	<div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 md:px-8">
+		<!-- Kamera-Station: offene Aufnahmen bzw. aktive Verbindung -->
+		{#if data.openRecordings || data.stationConnected}
 			<a
-				href="/videos{data.filters.groupBy === 'athlet' ? '?gruppe=athlet' : ''}"
-				class="col-span-2 text-center text-sm font-medium text-accent sm:text-left"
+				href="/videos/aufnahmen"
+				class="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-3"
 			>
-				Filter zurücksetzen
+				<span
+					class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-contrast"
+				>
+					<Clapperboard class="size-5" />
+				</span>
+				<span class="min-w-0 flex-1">
+					<span class="block font-semibold">
+						{data.openRecordings
+							? `${data.openRecordings} Aufnahme${data.openRecordings === 1 ? '' : 'n'} zum Zuordnen`
+							: 'Mit Kamera-Station verbunden'}
+					</span>
+					<span class="block truncate text-xs text-muted">Von der Kamera-Station</span>
+				</span>
+				<ChevronRight class="size-5 text-muted" />
 			</a>
 		{/if}
-	</div>
 
-	{#if data.videos.length}
-		<VideoKindFilter bind:kind bind:section />
-		<VideoSortBar bind:sort bind:targetMs groupedLabel="Nach Gruppierung" />
-	{/if}
-
-	{#if !data.videos.length}
-		<EmptyState
-			icon={Video}
-			title={active ? 'Keine Videos gefunden' : 'Noch keine Videos'}
-			text={active
-				? 'Für diese Filter gibt es keine Videos.'
-				: 'Lade Videos in einer Trainingseinheit im Reiter „Videos“ hoch.'}
-		/>
-	{:else if !shown.length}
-		<p class="card p-6 text-center text-sm text-muted">Keine Videos für diesen Filter.</p>
-	{:else if sort !== 'gruppiert'}
-		<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-			{#each sorted as v (v.id)}
-				<VideoCard
-					id={v.id}
-					hasThumb={v.has_thumb}
-					durationMs={v.duration_ms}
-					title={v.athlete_name}
-					meta="{labelShortDate(v.event_date)} · {v.event_label}"
-					run={runInfo(v)}
-					part={partInfo(v)}
-					highlight={v.is_mine}
-				/>
-			{/each}
-		</div>
-	{:else if data.filters.groupBy === 'training'}
-		{#each byTraining as g (g.key)}
-			<section class="flex flex-col gap-2">
-				<a
-					href="/einheit/{g.key}?reiter=videos"
-					class="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 -mx-4 flex items-baseline justify-between gap-2 bg-bg/95 px-4 py-2 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
-				>
-					<span class="min-w-0 truncate font-bold">
-						{labelFullDate(g.date)}
-						<span class="font-normal text-muted">· {g.label}{g.time ? ` · ${g.time}` : ''}</span>
-					</span>
-					<span class="shrink-0 text-xs text-muted">{g.videos.length}</span>
-				</a>
-				<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-					{#each g.videos as v (v.id)}
-						<VideoCard
-							id={v.id}
-							hasThumb={v.has_thumb}
-							durationMs={v.duration_ms}
-							title={v.athlete_name}
-							run={runInfo(v)}
-							part={partInfo(v)}
-							highlight={v.is_mine}
-						/>
-					{/each}
-				</div>
-			</section>
-		{/each}
-	{:else}
-		{#each byAthlete as g (g.key)}
-			<section class="flex flex-col gap-2">
-				<h2
-					class="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 -mx-4 flex items-baseline justify-between bg-bg/95 px-4 py-2 font-bold backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
+		<!-- Gruppierung -->
+		<div class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 sm:w-80" role="tablist">
+			{#each [{ key: 'training', label: 'Nach Training' }, { key: 'athlet', label: 'Nach Athlet:in' }] as g (g.key)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={data.filters.groupBy === g.key}
+					class="rounded-lg py-2 text-sm font-semibold transition {data.filters.groupBy === g.key
+						? 'bg-surface text-text shadow'
+						: 'text-muted'}"
+					onclick={() => setFilter('gruppe', g.key === 'training' ? '' : g.key)}
 				>
 					{g.label}
-					<span class="text-xs font-normal text-muted">{g.videos.length}</span>
-				</h2>
-				<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-					{#each g.videos as v (v.id)}
-						<VideoCard
-							id={v.id}
-							hasThumb={v.has_thumb}
-							durationMs={v.duration_ms}
-							title={labelShortDate(v.event_date)}
-							meta={v.event_label}
-							run={runInfo(v)}
-							part={partInfo(v)}
-						/>
-					{/each}
-				</div>
-			</section>
-		{/each}
-	{/if}
-</div>
+				</button>
+			{/each}
+		</div>
+
+		<!-- Filter kompakt -->
+		<div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+			{#if data.athletes.length > 1}
+				<select
+					class="col-span-2 input min-h-10 py-1 text-sm sm:w-56 {data.filters.athleteId
+						? 'border-accent text-accent'
+						: ''}"
+					aria-label="Athlet:in"
+					value={data.filters.athleteId ?? ''}
+					onchange={(e) => setFilter('athlet', e.currentTarget.value)}
+				>
+					<option value="">Alle Athlet:innen</option>
+					{#each data.athletes as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
+				</select>
+			{/if}
+			<label
+				class="flex items-center gap-2 rounded-xl border border-border bg-surface-2 pl-3 text-xs text-muted"
+			>
+				Von
+				<input
+					class="min-h-10 w-full min-w-0 border-0 bg-transparent py-1 pr-2 pl-0 text-sm text-text focus:ring-0"
+					type="date"
+					value={data.filters.from ?? ''}
+					onchange={(e) => setFilter('von', e.currentTarget.value)}
+				/>
+			</label>
+			<label
+				class="flex items-center gap-2 rounded-xl border border-border bg-surface-2 pl-3 text-xs text-muted"
+			>
+				Bis
+				<input
+					class="min-h-10 w-full min-w-0 border-0 bg-transparent py-1 pr-2 pl-0 text-sm text-text focus:ring-0"
+					type="date"
+					value={data.filters.to ?? ''}
+					onchange={(e) => setFilter('bis', e.currentTarget.value)}
+				/>
+			</label>
+			{#if active}
+				<a
+					href="/videos{data.filters.groupBy === 'athlet' ? '?gruppe=athlet' : ''}"
+					class="col-span-2 text-center text-sm font-medium text-accent sm:text-left"
+				>
+					Filter zurücksetzen
+				</a>
+			{/if}
+		</div>
+
+		{#if data.videos.length}
+			<VideoKindFilter bind:kind bind:section />
+			<VideoSortBar bind:sort bind:targetMs groupedLabel="Nach Gruppierung" />
+		{/if}
+
+		{#if !data.videos.length}
+			<EmptyState
+				icon={Video}
+				title={active ? 'Keine Videos gefunden' : 'Noch keine Videos'}
+				text={active
+					? 'Für diese Filter gibt es keine Videos.'
+					: 'Lade Videos in einer Trainingseinheit im Reiter „Videos“ hoch.'}
+			/>
+		{:else if !shown.length}
+			<p class="card p-6 text-center text-sm text-muted">Keine Videos für diesen Filter.</p>
+		{:else if sort !== 'gruppiert'}
+			<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+				{#each sorted as v (v.id)}
+					<VideoCard
+						id={v.id}
+						hasThumb={v.has_thumb}
+						durationMs={v.duration_ms}
+						title={v.athlete_name}
+						meta="{labelShortDate(v.event_date)} · {v.event_label}"
+						run={runInfo(v)}
+						part={partInfo(v)}
+						highlight={v.is_mine}
+					/>
+				{/each}
+			</div>
+		{:else if data.filters.groupBy === 'training'}
+			{#each byTraining as g (g.key)}
+				<section class="flex flex-col gap-2">
+					<a
+						href="/einheit/{g.key}?reiter=videos"
+						class="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 -mx-4 flex items-baseline justify-between gap-2 bg-bg/95 px-4 py-2 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
+					>
+						<span class="min-w-0 truncate font-bold">
+							{labelFullDate(g.date)}
+							<span class="font-normal text-muted">· {g.label}{g.time ? ` · ${g.time}` : ''}</span>
+						</span>
+						<span class="shrink-0 text-xs text-muted">{g.videos.length}</span>
+					</a>
+					<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+						{#each g.videos as v (v.id)}
+							<VideoCard
+								id={v.id}
+								hasThumb={v.has_thumb}
+								durationMs={v.duration_ms}
+								title={v.athlete_name}
+								run={runInfo(v)}
+								part={partInfo(v)}
+								highlight={v.is_mine}
+							/>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		{:else}
+			{#each byAthlete as g (g.key)}
+				<section class="flex flex-col gap-2">
+					<h2
+						class="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 -mx-4 flex items-baseline justify-between bg-bg/95 px-4 py-2 font-bold backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
+					>
+						{g.label}
+						<span class="text-xs font-normal text-muted">{g.videos.length}</span>
+					</h2>
+					<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+						{#each g.videos as v (v.id)}
+							<VideoCard
+								id={v.id}
+								hasThumb={v.has_thumb}
+								durationMs={v.duration_ms}
+								title={labelShortDate(v.event_date)}
+								meta={v.event_label}
+								run={runInfo(v)}
+								part={partInfo(v)}
+							/>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		{/if}
+	</div>
+</PullToRefresh>

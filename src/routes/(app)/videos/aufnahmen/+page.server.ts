@@ -10,6 +10,7 @@ import {
 	leaveConnection,
 	listPool,
 	myConnections,
+	setRecordingHidden,
 	unclaimLane
 } from '#lib/server/repo/stations.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -65,6 +66,18 @@ export const actions: Actions = {
 			return { action: 'unclaim', recordingId, lane };
 		} catch (err) {
 			return fail(400, { action: 'unclaim', recordingId, lane, message: userMessage(err) });
+		}
+	},
+	hide: async ({ request, locals, url }) => {
+		const user = requireUser(locals, url);
+		const f = await request.formData();
+		const recordingId = field(f, 'recordingId');
+		const hidden = field(f, 'hidden') !== '0';
+		try {
+			await setRecordingHidden(db(), user, recordingId, hidden);
+			return { action: 'hide', recordingId, hidden };
+		} catch (err) {
+			return fail(400, { action: 'hide', recordingId, message: userMessage(err) });
 		}
 	},
 	leave: async ({ request, locals, url }) => {

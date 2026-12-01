@@ -42,14 +42,8 @@
 	);
 	const maxFalls = $derived(Math.max(1, ...fallParts.map((f) => f.n)));
 
-	// Diagramm: ohne oder mit Entlastung; bei „mit“ lassen sich Gewichte ein-/ausblenden
+	// Diagramm: ohne oder mit Entlastung
 	let chartMode = $state<'normal' | 'assist'>('normal');
-	let hiddenKg = $state<number[]>([]);
-	const assistKgs = $derived(s?.assistByKg.map((a) => a.kg) ?? []);
-	const assistPoints = $derived((s?.assistDaily ?? []).filter((p) => !hiddenKg.includes(p.kg)));
-	function toggleKg(kg: number) {
-		hiddenKg = hiddenKg.includes(kg) ? hiddenKg.filter((k) => k !== kg) : [...hiddenKg, kg];
-	}
 </script>
 
 <svelte:head><title>Runs · Speed Planner</title></svelte:head>
@@ -190,35 +184,11 @@
 					{/if}
 				{:else}
 					<p class="mb-3 text-xs text-muted">
-						Eine Linie pro Gewicht (Tagesbestzeit) – so vergleichst du nur Läufe mit gleicher
-						Entlastung. Blau = wenig, Rot = viel Gewicht. Tippe ein Gewicht, um es aus- oder
-						einzublenden.
+						Pro Trainingstag der schnellste Lauf mit Entlastung (egal mit wie viel Gewicht) und dazu
+						das Gewicht, mit dem er gelaufen wurde. Steigt die Zeitlinie, während das Gewicht sinkt,
+						wirst du stärker.
 					</p>
-					<div class="mb-3 flex flex-wrap gap-1.5">
-						{#each assistKgs as kg (kg)}
-							{@const on = !hiddenKg.includes(kg)}
-							<button
-								type="button"
-								class="time flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-bold transition {on
-									? ''
-									: 'border-border text-muted opacity-60'}"
-								style={on
-									? `border-color: ${assistColor(kg)}; background-color: color-mix(in srgb, ${assistColor(kg)} 15%, transparent)`
-									: ''}
-								aria-pressed={on}
-								onclick={() => toggleKg(kg)}
-							>
-								<span class="size-2.5 rounded-full" style="background-color: {assistColor(kg)}"
-								></span>
-								{kg} kg
-							</button>
-						{/each}
-					</div>
-					{#if assistPoints.length}
-						<AssistChart points={assistPoints} />
-					{:else}
-						<p class="text-sm text-muted">Kein Gewicht ausgewählt.</p>
-					{/if}
+					<AssistChart points={s.assistDaily} />
 					<!-- Überblick pro Gewicht -->
 					<table class="mt-4 w-full text-sm">
 						<thead class="text-left text-xs text-muted">

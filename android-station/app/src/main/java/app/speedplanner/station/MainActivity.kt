@@ -136,7 +136,10 @@ class MainActivity : ComponentActivity() {
                     onBackground = Color.White
                 )
             ) {
-                StationScreen(station, permissionsGranted) { askPermissions.launch(neededPermissions()) }
+                // Grundfarbe für alle Texte: weiß auf dunklem Hintergrund
+                androidx.compose.material3.Surface(color = Bg, contentColor = Color.White) {
+                    StationScreen(station, permissionsGranted) { askPermissions.launch(neededPermissions()) }
+                }
             }
         }
     }
@@ -493,31 +496,51 @@ private fun resultLabel(l: LaneResult) = when (l.status) {
 @Composable
 private fun TimingCard(station: StationController) {
     Card {
-        Text("Zeitmessung (Bluetooth)", color = Muted, fontSize = 13.sp)
+        Text("Zeitmessung (ScStw)", fontWeight = FontWeight.Bold)
+        Text(
+            "Die Station hört per Bluetooth mit, wann ein Lauf startet und endet – so filmt sie jeden Lauf " +
+                "automatisch und übernimmt Zeit und Reaktionszeit.",
+            color = Muted, fontSize = 12.sp
+        )
         when {
-            station.simulation -> Text("Testmodus aktiv", fontSize = 13.sp)
+            station.simulation -> Text("Testmodus aktiv – keine Zeitmessung nötig.", fontSize = 13.sp)
             !station.timing.available -> Text("Dieses Gerät hat kein Bluetooth.", color = Danger)
-            !station.timing.enabled -> Text("Bitte Bluetooth einschalten.", color = Warn)
-            station.timingStatus == TimingConnection.Status.GETRENNT ||
-                station.timingStatus == TimingConnection.Status.SUCHE -> {
+            !station.timing.enabled -> Text("Bitte Bluetooth am Handy einschalten.", color = Warn)
+            station.timingStatus == TimingConnection.Status.VERBUNDEN -> {
+                Text("✓ Verbunden mit „${station.timingName ?: "Zeitmessung"}“", color = Ok, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = { station.disconnectTiming() },
+                    enabled = !station.recording,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Trennen") }
+            }
+            station.timingStatus == TimingConnection.Status.VERBINDE ||
+                station.timingStatus == TimingConnection.Status.NEU_VERBINDEN -> {
+                Text("Verbinde mit „${station.timingName ?: "Zeitmessung"}“ …", color = Warn)
+                OutlinedButton(onClick = { station.disconnectTiming() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Abbrechen")
+                }
+            }
+            else -> {
+                Text(
+                    "1. Zeitmessung einschalten.  2. Auf „Zeitmessung suchen“ tippen.  3. Die gefundene Anlage antippen.",
+                    fontSize = 13.sp
+                )
                 Button(onClick = { station.scan() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (station.timingStatus == TimingConnection.Status.SUCHE) "Suche …" else "Zeitmessung suchen")
+                    Text(if (station.timingStatus == TimingConnection.Status.SUCHE) "Suche läuft …" else "Zeitmessung suchen")
                 }
                 for ((device, name) in station.foundDevices) {
                     OutlinedButton(onClick = { station.connectTo(device) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Verbinden: $name")
+                        Text("„$name“ verbinden")
                     }
                 }
+                if (station.timingStatus != TimingConnection.Status.SUCHE && station.foundDevices.isEmpty())
+                    Text("Noch keine Zeitmessung gefunden.", color = Muted, fontSize = 12.sp)
             }
-            else -> OutlinedButton(
-                onClick = { station.disconnectTiming() },
-                enabled = !station.recording,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Trennen") }
         }
         station.timingError?.let { Text(it, color = Danger, fontSize = 12.sp) }
         Text(
-            "Nur lesend – die Station steuert die Zeitmessung nicht und ändert keine Einstellungen.",
+            "Die Station liest nur mit – sie steuert die Zeitmessung nicht und ändert keine Einstellungen.",
             color = Muted, fontSize = 11.sp
         )
     }
@@ -585,6 +608,7 @@ private fun UploadsCard(station: StationController) {
                     Text(clock.format(Date(q.recording.startedAt)), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text(
                         when {
+                            station.uploadingId == q.id && station.uploadProgress < 0f -> "Wird auf Full HD gebracht …"
                             station.uploadingId == q.id -> "Hochladen ${(station.uploadProgress * 100).toInt()} %"
                             q.state == "fehler" -> "Fehler"
                             q.state == "verworfen" -> "Verworfen"

@@ -11,7 +11,7 @@
  *   welches Training es gehört (station_recording_access) – unabhängig von späteren Änderungen.
  * - Bahnen: jede Bahn ist global genau einmal zuordenbar. Zuordnen legt Run und Video an
  *   (Video verweist auf dieselbe Datei) – alles in einem atomaren Schritt.
- * - Aufräumen: nach 7 Tagen (ab Aufnahmebeginn) sind offene Bahnen weg; Dateien bleiben,
+ * - Aufräumen: nach 3 Tagen (ab Aufnahmebeginn) sind offene Bahnen weg; Dateien bleiben,
  *   solange ein Video-Eintrag sie nutzt.
  */
 import { TIME_ZONE } from '#lib/format.ts';
@@ -34,7 +34,7 @@ import type { User } from './users.ts';
 import { checkUploadedFile, deleteFilesIfUnused } from './videos.ts';
 
 export const CONNECTION_MS = 5 * 60 * 60 * 1000;
-export const CLAIM_MS = 7 * 24 * 60 * 60 * 1000;
+export const CLAIM_MS = 3 * 24 * 60 * 60 * 1000;
 export const JOIN_TOKEN_MS = 10 * 60 * 1000;
 /** Ab dieser Restlaufzeit gibt es einen neuen Code (alter bleibt bis Ablauf gültig) */
 const JOIN_ROTATE_MS = 5 * 60 * 1000;
@@ -1057,7 +1057,7 @@ export async function claimLane(
 	if (lane.claim_key === input.claimKey) return { runId: lane.run_id!, videoId: lane.video_id! };
 	if (lane.claim_key) throw new UserError('Diese Bahn wurde gerade schon zugeordnet.', 409);
 	if (rec.expires_at <= now)
-		throw new UserError('Diese Aufnahme ist abgelaufen (nach 7 Tagen).', 410);
+		throw new UserError('Diese Aufnahme ist abgelaufen (nach 3 Tagen).', 410);
 
 	// Darf die Athlet:in diese Aufnahme bekommen, und darf ich für sie zuordnen?
 	const access = await db
@@ -1174,7 +1174,7 @@ async function athleteSessionsAround(
 }
 
 /**
- * Zuordnung rückgängig machen (innerhalb der 7 Tage): Run und Video-Eintrag werden gelöscht,
+ * Zuordnung rückgängig machen (innerhalb der 3 Tage): Run und Video-Eintrag werden gelöscht,
  * die Datei bleibt (gehört weiter zur Aufnahme), die Bahn ist wieder offen.
  */
 export async function unclaimLane(
@@ -1202,7 +1202,7 @@ export async function unclaimLane(
 	if (!row?.claim_key) throw new UserError('Diese Bahn ist nicht zugeordnet.', 404);
 	if (row.expires_at <= now)
 		throw new UserError(
-			'Nach 7 Tagen kann die Zuordnung nicht mehr rückgängig gemacht werden.',
+			'Nach 3 Tagen kann die Zuordnung nicht mehr rückgängig gemacht werden.',
 			410
 		);
 	const allowed =
@@ -1273,7 +1273,7 @@ export async function countOpenRecordings(db: D1Database, user: User, now = Date
 // ---------------------------------------------------------------------------------------
 
 /**
- * - abgelaufene Aufnahmen (7 Tage ab Aufnahmebeginn) löschen; die Datei nur, wenn kein
+ * - abgelaufene Aufnahmen (3 Tage ab Aufnahmebeginn) löschen; die Datei nur, wenn kein
  *   Video-Eintrag sie mehr nutzt (zugeordnete Runs behalten ihr Video)
  * - abgelaufene Beitritts-Codes, alte Verbindungen und verwaiste Stationen entfernen
  */

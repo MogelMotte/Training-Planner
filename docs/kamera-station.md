@@ -41,7 +41,7 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
    - Athlet:innen tippen „Das bin ich“, Coaches wählen die Person.
    - Das legt im Training vom Beitreten einen Run mit Zeit, Reaktionszeit und Status sowie das
      Video dazu an.
-   - Rückgängig ist innerhalb von 7 Tagen möglich.
+   - Rückgängig ist innerhalb von 3 Tagen möglich.
 
 ## Architektur
 
@@ -83,7 +83,7 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
   frei und nicht abgelaufen ist) und legt Run und Video an, abhängig davon. Ein gleicher `claimKey`
   liefert dasselbe Ergebnis (Wiederholung bei Netzfehler). Ein zweiter Versuch einer anderen
   Person bekommt „schon zugeordnet“ (409).
-- **Ablauf nach 7 Tagen ab Aufnahmebeginn**
+- **Ablauf nach 3 Tagen ab Aufnahmebeginn**
   - Abgelaufene Aufnahmen lassen sich sofort nicht mehr zuordnen, auch wenn der Cron noch nicht
     gelaufen ist.
   - Der stündliche Cron löscht abgelaufene Aufnahmen. Die Dateien bleiben nur, wenn sie
@@ -120,15 +120,20 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
   sonst Name + Geräte-ID. Damit verhindert der Server, dass zwei Stationen gleichzeitig dieselbe
   Zeitmessung aufnehmen.
 
-## Kamera-Auswahl und Zoom
+## Kamera-Auswahl, Bildausschnitt und Zoom
 
-- Die Kamera wählt man in einer Liste mit den Namen, die das Gerät liefert.
-- **Zoomen:** mit zwei Fingern im Vorschaubild (am PC mit dem Mausrad). Der Bereich kommt von der
-  Kamera selbst, z. B. 0,7× bis 8×.
-- **Weitwinkel:** Wie weit man herauszoomen kann, entscheidet das Handy bzw. der Browser. Meldet die
-  Kamera als kleinsten Wert 1×, gibt der Browser keinen Weitwinkel frei.
-- Die Zoomstufe wird gemerkt.
-- Aufgenommen wird in Full HD (1920×1080, bis 60 FPS, falls die Kamera das kann).
+- **Kamera:** Liste mit den Namen, die das Gerät liefert.
+- **Bildausschnitt:**
+  - **Ganzer Sensor (4:3)** ist der Standard und zeigt am meisten von der Wand (ca. 1440×1080).
+  - **Breit (16:9)** nimmt in 1920×1080 auf, schneidet aber einen Teil des Sensors ab.
+- **Zoomen:** mit zwei Fingern im Vorschaubild (am PC mit dem Mausrad), so weit die Kamera es erlaubt.
+  Die Stufe wird gemerkt.
+- **Weitwinkel (Grenze des Browsers):** Chrome auf Android gibt Websites in der Regel nur die
+  Hauptkamera frei. Ein Ultraweitwinkel-Objektiv (z. B. 0,7× beim Pixel 7) ist dann weder als eigene
+  Kamera noch über Zoom unter 1× erreichbar. Die Station zeigt an, wie viele Kameras und welchen
+  Zoombereich das Gerät meldet.
+- **Mehr Bild trotzdem:** 4:3 nutzen, das Handy weiter weg stellen oder einen Clip-on-Weitwinkel-Aufsatz
+  verwenden.
 
 ## Sicherheit und Datenschutz
 
@@ -147,7 +152,7 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
   - Rate-Limits auf Anmeldung, Rennstart, Beitreten und Zuordnen
   - max. 30 offene Uploads und 400 Aufnahmen pro Tag und Station
   - Größen- und Formatprüfung (MP4, Full HD, 60 FPS, 200 MB)
-- **Hinweis für Nutzer:innen:** Jedes Video zeigt beide Bahnen. Es ist 7 Tage für alle sichtbar,
+- **Hinweis für Nutzer:innen:** Jedes Video zeigt beide Bahnen. Es ist 3 Tage für alle sichtbar,
   die beim Start verbunden waren, und für deren Coaches. Der Hinweis steht auf der Station und beim
   Beitreten.
 

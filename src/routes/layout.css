@@ -57,6 +57,12 @@
 		'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* Wie eine App: Seite nicht mit zwei Fingern oder Doppeltippen zoomen (eigene Zoom-Bereiche wie
+   die Kamera-Vorschau behandeln die Gesten selbst) */
+html {
+	touch-action: pan-x pan-y;
+}
+
 html,
 body {
 	background-color: var(--bg);

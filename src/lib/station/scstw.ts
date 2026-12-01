@@ -215,7 +215,8 @@ export const isTerminalLane = (s: LaneState) => TERMINAL_LANE_STATES.includes(s)
 export const isNoClimbLane = (s: LaneState) =>
 	s === 'FALSE_START' || s === 'FALSE_START_TIE' || s === 'WILDCARD';
 
-export type EndReason = 'finished' | 'aborted' | 'timeout' | 'interrupted' | 'unsupported';
+export type EndReason =
+	'finished' | 'aborted' | 'timeout' | 'interrupted' | 'unsupported' | 'manual';
 
 export type RunResultStatus = 'valid' | 'fall' | 'false_start' | 'unfinished';
 
@@ -245,9 +246,10 @@ export function reactionFromRaw(raw: number): number | null {
 const END_NOTES: Record<EndReason, string> = {
 	finished: 'Kein Ergebnis von der Zeitmessung',
 	aborted: 'Lauf abgebrochen (Zeitmessung zurückgesetzt)',
-	timeout: 'Kein Ergebnis nach 40 s Kletterzeit',
+	timeout: 'Kein Ergebnis bis zum automatischen Stopp',
 	interrupted: 'Neuer Lauf gestartet, bevor ein Ergebnis kam',
-	unsupported: 'Aufnahme beendet: Modus nicht unterstützt'
+	unsupported: 'Aufnahme beendet: Modus nicht unterstützt',
+	manual: 'Aufnahme von Hand gestoppt'
 };
 
 /**

@@ -227,16 +227,76 @@ describe('Aufnahme starten und beenden', () => {
 	it('Verpasste Übergänge: neuer Timer bei laufender Aufnahme = neues Rennen, Daten nicht vermischt', () => {
 		const r = recorder();
 		r.onSnapshot(snap('STARTING', [lane('READY_FOOT_DOWN'), lane('DISABLED')], 10), 0);
-		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3100), lane('DISABLED')], 6000), 6000);
+		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3100), lane('DISABLED')], 9000), 9000);
 		// FINISHED, Reset und neuer Start wurden nicht empfangen
 		const cmds = r.onSnapshot(
 			snap('RUNNING', [lane('RUNNING', 3200), lane('DISABLED')], 3400),
-			9000
+			14_000
 		);
 		const [old] = stops(cmds);
 		expect(old).toMatchObject({ id: 'rec-1', endReason: 'interrupted' });
 		expect(old.lanes[0]).toMatchObject({ status: 'unfinished', reactionMs: 100 });
 		expect(starts(cmds)[0]).toMatchObject({ id: 'rec-2' });
+	});
+
+	it('Timer-Aussetzer (0 oder kleine Rücksprünge) teilen das Video nicht', () => {
+		const r = recorder();
+		r.onSnapshot(snap('STARTING', [lane('READY_FOOT_DOWN'), lane('READY_FOOT_DOWN')], 10), 0);
+		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3100), lane('RUNNING', 3150)], 5000), 5000);
+		// Meldung ohne Timer (Protobuf lässt 0 weg) und ein kleiner Rücksprung
+		const a = r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3100), lane('RUNNING', 3150)]), 5300);
+		const b = r.onSnapshot(
+			snap('RUNNING', [lane('FINISHED', 3100, 4800), lane('RUNNING', 3150)], 3500),
+			7900
+		);
+		expect([...a, ...b]).toEqual([]);
+		expect(r.recordingId).toBe('rec-1');
+		r.onSnapshot(
+			snap('FINISHED', [lane('FINISHED', 3100, 4800), lane('FINISHED', 3150, 5600)], 8600),
+			8600
+		);
+		const done = stops(r.tick(9700));
+		expect(done).toHaveLength(1);
+		expect(done[0].lanes.map((l) => l.timeMs)).toEqual([4800, 5600]);
+	});
+
+	it('Startsequenz beginnt erneut während einer Aufnahme: altes beenden, neues starten', () => {
+		const r = recorder();
+		r.onSnapshot(snap('STARTING', [lane('READY_FOOT_DOWN'), lane('DISABLED')], 10), 0);
+		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3100), lane('DISABLED')], 6000), 6000);
+		const cmds = r.onSnapshot(
+			snap('STARTING', [lane('READY_FOOT_DOWN'), lane('DISABLED')], 40),
+			9000
+		);
+		expect(stops(cmds)[0]).toMatchObject({ id: 'rec-1', endReason: 'interrupted' });
+		expect(starts(cmds)[0]).toMatchObject({ id: 'rec-2' });
+	});
+
+	it('Einstellbares Zeitlimit (z. B. 10 s nach Kletterbeginn)', () => {
+		const r = recorder();
+		r.setTimeoutMs(10_000);
+		r.onSnapshot(snap('STARTING', [lane('READY_FOOT_DOWN'), lane('DISABLED')], 10), 0);
+		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3160), lane('DISABLED')], 3010), 3000);
+		expect(r.tick(12_900)).toEqual([]);
+		const [rec] = stops(r.tick(13_010));
+		expect(rec).toMatchObject({ endReason: 'timeout' });
+		expect(rec.lanes[0]).toMatchObject({ status: 'unfinished', timeMs: null });
+	});
+
+	it('Von Hand stoppen: Aufnahme endet, keine neue im selben Lauf', () => {
+		const r = recorder();
+		r.onSnapshot(snap('STARTING', [lane('READY_FOOT_DOWN'), lane('DISABLED')], 10), 0);
+		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3160), lane('DISABLED')], 5000), 5000);
+		const [rec] = stops(r.stop(6000, 'manual'));
+		expect(rec).toMatchObject({ id: 'rec-1', endReason: 'manual' });
+		expect(rec.lanes[0]).toMatchObject({
+			status: 'unfinished',
+			note: 'Aufnahme von Hand gestoppt'
+		});
+		expect(
+			r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3160), lane('DISABLED')], 7000), 7000)
+		).toEqual([]);
+		expect(r.recording).toBe(false);
 	});
 
 	it('Reconnect mitten im Rennen: keine neue Aufnahme, laufende geht weiter', () => {

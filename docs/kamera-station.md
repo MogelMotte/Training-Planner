@@ -25,7 +25,10 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
    - Start bei `STARTING`.
    - Ende 1 s, nachdem alle Bahnen im Ziel sind.
    - Sofortiges Ende bei Abbruch und bei einem Fehlstart ohne weiterkletternde Bahn.
-   - Spätestens 40 s nach Kletterbeginn.
+   - Automatischer Stopp nach einer einstellbaren Kletterzeit (Schieberegler an der Station,
+     3–40 s, Standard 40 s), z. B. wenn ein Sturz nicht gemeldet wird.
+   - Jederzeit von Hand stoppbar („Aufnahme stoppen“), dann „Ohne Ergebnis“ auf offenen Bahnen.
+   - Sehr kurze Aufnahmen (< 2 s) ganz ohne Messwerte werden nicht gespeichert.
    - Ein neues Rennen schließt das vorherige ab.
 6. **Upload:** Jede Aufnahme kommt zuerst in eine lokale Warteschlange (IndexedDB). Erst danach wird
    sie ins MP4-Format gebracht und hochgeladen, mit automatischen Wiederholungen.
@@ -95,7 +98,10 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
 - **Command (`…0002`) und Settings (`…0003`) werden nie benutzt.** Die Station ist ein reiner
   Beobachter.
 - Die Nutzdaten sind Protobuf ohne Rahmen.
-- Benachrichtigungen können zusammengefasst werden, also einzelne Zustände fehlen. Die Logik
+- Benachrichtigungen können zusammengefasst werden, also einzelne Zustände fehlen. Ein Timer-Wert 0
+  bedeutet im Protobuf „nicht gesetzt“ und wird ignoriert. Als neues Rennen gilt nur ein erneutes
+  `STARTING` oder ein Timer, der mindestens 4 s kleiner ist als zuvor und als die seit
+  Aufnahmebeginn vergangene Zeit, sodass einzelne Ausreißer ein Video nicht mehr teilen. Die Logik
   erkennt den Ablauf deshalb über Zustand und Renn-Timer: Ein kleinerer Timer bedeutet ein neues
   Rennen.
 - Reaktionszeit = Rohwert − 3000 ms (Rohwert ab Beginn der Startsequenz). 0 bedeutet „nicht
@@ -108,6 +114,16 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
 - Zur Wiedererkennung der Anlage dient der erste `publicKeyDigest` aus `SystemInfo`, sonst `sha256`,
   sonst Name + Geräte-ID. Damit verhindert der Server, dass zwei Stationen gleichzeitig dieselbe
   Zeitmessung aufnehmen.
+
+## Kamera-Auswahl
+
+Statt Gerätenamen zeigt die Station Knöpfe wie in der Kamera-App: **0,5× · 1× · 2× · … · Vorne**.
+
+- **iPhone/iPad:** Ultraweitwinkel und Tele werden an den Gerätenamen erkannt, die LiDAR-Kamera wird
+  ausgeblendet.
+- **Android:** 2×, 3× und 5× (und 0,5×, falls möglich) kommen über den Zoom der Hauptkamera.
+- **Weitere Kameras,** die sich nicht zuordnen lassen, heißen „Kamera 2“, „Kamera 3“ usw.
+- **Die Wahl wird gemerkt.**
 
 ## Sicherheit und Datenschutz
 

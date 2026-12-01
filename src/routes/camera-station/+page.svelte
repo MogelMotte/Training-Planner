@@ -311,8 +311,8 @@
 				audio: false,
 				video: {
 					...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' }),
-					width: { ideal: 1280 },
-					height: { ideal: 720 },
+					width: { ideal: 1920 },
+					height: { ideal: 1080 },
 					frameRate: { ideal: 60, max: 60 }
 				}
 			});
@@ -422,7 +422,7 @@
 		try {
 			media = new MediaRecorder(stream, {
 				...(mime ? { mimeType: mime } : {}),
-				videoBitsPerSecond: 6_000_000
+				videoBitsPerSecond: 10_000_000
 			});
 		} catch {
 			notify('Aufnahme konnte nicht gestartet werden.');

@@ -48,11 +48,32 @@ describe('Kamera-Auswahl wie in der Kamera-App', () => {
 		]);
 	});
 
-	it('Android ohne Zoom-Infos: weitere Rückkameras als „Kamera 2“', () => {
+	it('Weitwinkel mit 0,7× (Zoom der Hauptkamera) wird mit echtem Wert angezeigt', () => {
+		const lenses = buildLenses([dev('a', 'camera2 0, facing back')], () => ({ min: 0.7, max: 8 }));
+		expect(lenses.map((l) => [l.label, l.zoom])).toEqual([
+			['0,7×', 0.7],
+			['1×', 1],
+			['2×', 2],
+			['3×', 3],
+			['5×', 5]
+		]);
+	});
+
+	it('Android ohne Zoom-Infos: erste weitere Rückkamera = „Weitwinkel“, dann „Kamera 2“', () => {
 		const lenses = buildLenses(
-			[dev('a', 'camera2 0, facing back'), dev('c', 'camera2 2, facing back')],
+			[
+				dev('a', 'camera2 0, facing back'),
+				dev('b', 'camera2 1, facing front'),
+				dev('c', 'camera2 2, facing back'),
+				dev('d', 'camera2 3, facing back')
+			],
 			() => null
 		);
-		expect(lenses.map((l) => l.label)).toEqual(['1×', 'Kamera 2']);
+		expect(lenses.map((l) => [l.label, l.deviceId])).toEqual([
+			['Weitwinkel', 'c'],
+			['1×', 'a'],
+			['Kamera 2', 'd'],
+			['Vorne', 'b']
+		]);
 	});
 });

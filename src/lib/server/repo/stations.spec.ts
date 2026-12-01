@@ -22,6 +22,7 @@ import {
 	NeedsSessionError,
 	recordingForViewer,
 	registerStation,
+	setRecordingHidden,
 	stationStatus,
 	unclaimLane,
 	uploadRecordingPart,
@@ -248,6 +249,20 @@ describe('Aufnahmen: Zugriff und Training beim Rennbeginn', () => {
 			['Leo', groupEvent],
 			['Mia', miaEvent]
 		]);
+	});
+
+	it('Ausblenden gilt nur für einen selbst', async () => {
+		const { id } = await record(station, T0 + 250_000);
+		const sees = async (u: User) => (await listPool(t.db, u)).some((r) => r.id === id);
+		expect(await sees(mia)).toBe(true);
+		await setRecordingHidden(t.db, mia, id, true);
+		await setRecordingHidden(t.db, mia, id, true); // wiederholbar
+		expect(await sees(mia)).toBe(false);
+		expect(await sees(coach)).toBe(true); // andere sehen sie weiter
+		// wer die Aufnahme nicht sehen darf, kann auch nichts ausblenden
+		await expect(setRecordingHidden(t.db, other, id, true)).rejects.toThrow(UserError);
+		await setRecordingHidden(t.db, mia, id, false);
+		expect(await sees(mia)).toBe(true);
 	});
 
 	it('Trainingswechsel gilt nur für neue Aufnahmen', async () => {

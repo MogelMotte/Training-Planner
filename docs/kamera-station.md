@@ -32,7 +32,11 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
    - Ein neues Rennen schließt das vorherige ab.
 6. **Upload:** Jede Aufnahme kommt zuerst in eine lokale Warteschlange (IndexedDB). Erst danach wird
    sie ins MP4-Format gebracht und hochgeladen, mit automatischen Wiederholungen.
-7. **Zuordnen:** Unter „Videos → Aufnahmen zum Zuordnen“ (`/videos/aufnahmen`):
+7. **Pool aufräumen:** Nach links wischen blendet eine Aufnahme nur für einen selbst aus
+   (mit „Rückgängig“), für alle anderen bleibt sie sichtbar. Nach rechts wischen heißt „behalten“:
+   Mit genau einer eigenen offenen Bahn wird sie direkt zugeordnet, sonst fragt die App nach der
+   Bahn. Zum Aktualisieren oben nach unten ziehen.
+8. **Zuordnen:** Unter „Videos → Aufnahmen zum Zuordnen“ (`/videos/aufnahmen`):
    - Athlet:innen tippen „Das bin ich“, Coaches wählen die Person.
    - Das legt im Training vom Beitreten einen Run mit Zeit, Reaktionszeit und Status sowie das
      Video dazu an.
@@ -117,11 +121,14 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
 
 ## Kamera-Auswahl
 
-Statt Gerätenamen zeigt die Station Knöpfe wie in der Kamera-App: **0,5× · 1× · 2× · … · Vorne**.
+Statt Gerätenamen zeigt die Station Knöpfe wie in der Kamera-App: **0,5× / 0,7× (Weitwinkel) · 1× ·
+2× · … · Vorne**. Aufgenommen wird in Full HD (1920×1080, bis 60 FPS, falls die Kamera das kann).
 
 - **iPhone/iPad:** Ultraweitwinkel und Tele werden an den Gerätenamen erkannt, die LiDAR-Kamera wird
   ausgeblendet.
 - **Android:** 2×, 3× und 5× (und 0,5×, falls möglich) kommen über den Zoom der Hauptkamera.
+- **Weitwinkel:** Er heißt nach dem echten Zoom der Hauptkamera (z. B. „0,7×“). Sonst gilt die erste
+  weitere Rückkamera ohne Namen als **„Weitwinkel“** (bei Android meist richtig).
 - **Weitere Kameras,** die sich nicht zuordnen lassen, heißen „Kamera 2“, „Kamera 3“ usw.
 - **Die Wahl wird gemerkt.**
 

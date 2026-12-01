@@ -233,7 +233,12 @@ for (let w = -4; w <= 1; w++) {
 			for (let r = 0; r < count; r++) {
 				const roll = rand();
 				const status = roll < 0.12 ? 'fall' : roll < 0.17 ? 'false_start' : 'valid';
-				const time = Math.round((a.base - progress * 0.25 + rand() * 0.35) * 1000);
+				// Bei „Starts & Leiter“ die letzten zwei Läufe mit Entlastung (abwechselnd 10/15 kg)
+				const assist =
+					offset === 1 && r >= count - 2 && status === 'valid' ? (w % 2 ? 10 : 15) : null;
+				const time = Math.round(
+					(a.base - progress * 0.25 + rand() * 0.35 - (assist ? assist * 0.04 : 0)) * 1000
+				);
 				const reaction =
 					status === 'false_start'
 						? -Math.round(rand() * 60)
@@ -251,6 +256,7 @@ for (let w = -4; w <= 1; w++) {
 						fall_part: status === 'fall' ? parts[Math.floor(rand() * parts.length)] : null,
 						lane: r % 2 ? 'rechts' : 'links',
 						note: null,
+						assist_kg: assist,
 						created_by: ids[a.key],
 						created_at: now - (1000 - w * 100 - offset * 10 - r) * 60000,
 						updated_at: now

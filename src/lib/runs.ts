@@ -52,3 +52,13 @@ export function formatMs(ms: number | null | undefined): string {
 	const abs = Math.abs(ms);
 	return `${sign}${Math.floor(abs / 1000)}.${String(abs % 1000).padStart(3, '0')}`;
 }
+
+/** Entlastung (Gegengewicht) in kg – Grenzen für Regler und Prüfung. */
+export const MIN_ASSIST_KG = 1;
+export const MAX_ASSIST_KG = 20;
+
+/** Farbe je Entlastung: wenig = blau, viel = rot (gleiches Gewicht = immer gleiche Farbe). */
+export function assistColor(kg: number) {
+	const f = Math.min(1, Math.max(0, (kg - MIN_ASSIST_KG) / (MAX_ASSIST_KG - MIN_ASSIST_KG)));
+	return `hsl(${Math.round(200 + f * 145)} 85% 55%)`;
+}

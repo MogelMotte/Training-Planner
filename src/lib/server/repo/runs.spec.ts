@@ -159,3 +159,52 @@ describe('Statistik', () => {
 		expect(filtered.total).toBe(2);
 	});
 });
+
+describe('Entlastung', () => {
+	it('zählt nicht für PB, Schnitt und Tagesbestzeit, aber eigene Auswertung pro Gewicht', async () => {
+		await expect(
+			addRun(t.db, mia, wallDay2, run(mia.id, { timeMs: 5000, assistKg: 25 }))
+		).rejects.toThrow(/Entlastung/);
+		await expect(
+			addRun(t.db, mia, wallDay2, run(mia.id, { timeMs: 5000, assistKg: 0 }))
+		).rejects.toThrow(/Entlastung/);
+		// viel schneller als die PB (6.100), aber mit Entlastung
+		await addRun(t.db, mia, wallDay2, run(mia.id, { timeMs: 5200, assistKg: 10 }));
+		await addRun(t.db, mia, wallDay2, run(mia.id, { timeMs: 5400, assistKg: 10 }));
+		await addRun(t.db, mia, wallDay2, run(mia.id, { timeMs: 5700, assistKg: 5 }));
+		const day2 = (await listEventRuns(t.db, wallDay2)).filter((r) => r.athlete_id === mia.id);
+		expect(day2.slice(-3).map((r) => [r.assist_kg, r.is_pb])).toEqual([
+			[10, 0],
+			[10, 0],
+			[5, 0]
+		]);
+		// ein normaler Lauf danach, langsamer als die Entlastungsläufe, aber neue PB
+		await addRun(t.db, mia, wallDay2, run(mia.id, { timeMs: 6050 }));
+		const last = (await listEventRuns(t.db, wallDay2))
+			.filter((r) => r.athlete_id === mia.id)
+			.at(-1)!;
+		expect(last.is_pb).toBe(1);
+
+		const s = computeStats(await listAthleteRuns(t.db, mia.id, null, '2026-12-31'));
+		expect(s.pb?.time_ms).toBe(6050);
+		expect(s.daily.find((d) => d.date === '2026-12-08')?.time_ms).toBe(6050);
+		expect(s.avgTime).toBe(Math.round((6200 + 6300 + 6100 + 6050) / 4));
+		expect(s.assistedCount).toBe(3);
+		expect(s.assistByKg).toEqual([
+			{ kg: 5, best: 5700, avg: 5700, count: 1 },
+			{ kg: 10, best: 5200, avg: 5300, count: 2 }
+		]);
+		expect(s.assistDaily).toEqual(
+			expect.arrayContaining([
+				{ date: '2026-12-08', kg: 10, time_ms: 5200 },
+				{ date: '2026-12-08', kg: 5, time_ms: 5700 }
+			])
+		);
+
+		// Entlastung nachträglich entfernen → zählt wieder normal
+		const assisted = day2.find((r) => r.assist_kg === 5)!;
+		await updateRun(t.db, mia, assisted.id, run(mia.id, { timeMs: 5700, assistKg: null }));
+		const s2 = computeStats(await listAthleteRuns(t.db, mia.id, null, '2026-12-31'));
+		expect(s2.pb?.time_ms).toBe(5700);
+	});
+});

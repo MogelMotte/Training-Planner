@@ -45,7 +45,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			run_status: v.run_status,
 			run_time_ms: v.run_time_ms,
 			run_reaction_ms: v.run_reaction_ms,
-			run_label: runLabelLong(v.run_number, v.run_status, v.run_time_ms, v.run_reaction_ms),
+			run_assist_kg: v.run_assist_kg,
+			run_label: runLabelLong(
+				v.run_number,
+				v.run_status,
+				v.run_time_ms,
+				v.run_reaction_ms,
+				v.run_assist_kg
+			),
 			is_mine: v.athlete_id === user.id
 		}))
 	};

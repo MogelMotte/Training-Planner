@@ -13,7 +13,7 @@
 	import FormError from '#lib/components/FormError.svelte';
 	import VideoImmersive from '#lib/components/VideoImmersive.svelte';
 	import { labelShortDate } from '#lib/dates.ts';
-	import { formatMs } from '#lib/runs.ts';
+	import { assistColor, formatMs } from '#lib/runs.ts';
 	import { formatBytes, formatDuration } from '#lib/video/limits.ts';
 	import type { PageProps } from './$types';
 
@@ -83,6 +83,15 @@
 			</span>
 			{#if v.run.status === 'valid'}
 				<span class="time text-3xl font-extrabold">{formatMs(v.run.timeMs)}</span>
+				{#if v.run.assistKg !== null}
+					<span
+						class="time rounded-full px-2 py-0.5 text-xs font-bold text-white"
+						style="background-color: {assistColor(v.run.assistKg)}"
+						title="Mit Entlastung – zählt nicht für Bestzeiten"
+					>
+						↑{v.run.assistKg} kg
+					</span>
+				{/if}
 			{:else}
 				<span
 					class="text-xl font-extrabold {v.run.status === 'fall'

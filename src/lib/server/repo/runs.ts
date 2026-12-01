@@ -12,6 +12,7 @@ import {
 	type RunStatus,
 	type WallPart
 } from '#lib/runs.ts';
+import { MAX_ASSIST_KG, MIN_ASSIST_KG } from '#lib/runs.ts';
 import { UserError } from '../errors.ts';
 import { isCoachOf } from '../permissions.ts';
 import { canViewEvent, getEvent, type EventRow } from './events.ts';
@@ -30,20 +31,23 @@ export interface RunRow {
 	fall_part: WallPart | null;
 	lane: Lane | null;
 	note: string | null;
+	/** Entlastung in kg (null = ohne) */
+	assist_kg: number | null;
 	is_pb: number;
 	created_at: number;
 }
 
 /**
+ * Läufe mit Entlastung (Gegengewicht) zählen nie als PB und auch nicht als Vergleich.
  * Ein Run ist eine neue PB, wenn es vorher (nach Datum der Einheit, dann Eingabezeit) mindestens
  * einen gültigen Run gab und keiner davon gleich schnell oder schneller war.
  */
-const PB_EXPR = `CASE WHEN r.status = 'valid' AND r.time_ms IS NOT NULL
+const PB_EXPR = `CASE WHEN r.status = 'valid' AND r.time_ms IS NOT NULL AND r.assist_kg IS NULL
 	AND EXISTS (SELECT 1 FROM runs p JOIN events pe ON pe.id = p.event_id
-		WHERE p.athlete_id = r.athlete_id AND p.status = 'valid' AND p.time_ms IS NOT NULL
+		WHERE p.athlete_id = r.athlete_id AND p.status = 'valid' AND p.time_ms IS NOT NULL AND p.assist_kg IS NULL
 		AND (pe.date < e.date OR (pe.date = e.date AND (p.created_at < r.created_at OR (p.created_at = r.created_at AND p.id < r.id)))))
 	AND NOT EXISTS (SELECT 1 FROM runs p JOIN events pe ON pe.id = p.event_id
-		WHERE p.athlete_id = r.athlete_id AND p.status = 'valid' AND p.time_ms <= r.time_ms
+		WHERE p.athlete_id = r.athlete_id AND p.status = 'valid' AND p.time_ms <= r.time_ms AND p.assist_kg IS NULL
 		AND (pe.date < e.date OR (pe.date = e.date AND (p.created_at < r.created_at OR (p.created_at = r.created_at AND p.id < r.id)))))
 	THEN 1 ELSE 0 END`;
 
@@ -52,7 +56,7 @@ export async function listEventRuns(db: D1Database, eventId: string) {
 		.prepare(
 			`SELECT r.id, r.event_id, r.athlete_id, u.name AS athlete_name, u.tag AS athlete_tag,
 				ROW_NUMBER() OVER (PARTITION BY r.athlete_id ORDER BY r.created_at, r.id) AS number,
-				r.status, r.time_ms, r.reaction_ms, r.fall_part, r.lane, r.note, ${PB_EXPR} AS is_pb, r.created_at
+				r.status, r.time_ms, r.reaction_ms, r.fall_part, r.lane, r.note, r.assist_kg, ${PB_EXPR} AS is_pb, r.created_at
 			 FROM runs r JOIN users u ON u.id = r.athlete_id JOIN events e ON e.id = r.event_id
 			 WHERE r.event_id = ?
 			 ORDER BY u.name_lc, u.tag_lc, r.created_at, r.id`
@@ -85,6 +89,8 @@ export interface RunInput {
 	fallPart: string;
 	lane: string;
 	note: string;
+	/** Entlastung in kg, null = ohne */
+	assistKg?: number | null;
 }
 
 function validateRun(input: RunInput) {
@@ -114,7 +120,15 @@ function validateRun(input: RunInput) {
 	const fallPart = status === 'fall' && isWallPart(input.fallPart) ? input.fallPart : null;
 	const lane = isLane(input.lane) ? input.lane : null;
 	const note = input.note.trim().slice(0, 200) || null;
-	return { status, timeMs, reactionMs, fallPart, lane, note };
+	const assist = input.assistKg ?? null;
+	if (
+		assist !== null &&
+		(!Number.isInteger(assist) || assist < MIN_ASSIST_KG || assist > MAX_ASSIST_KG)
+	)
+		throw new UserError(
+			`Die Entlastung muss zwischen ${MIN_ASSIST_KG} und ${MAX_ASSIST_KG} kg liegen.`
+		);
+	return { status, timeMs, reactionMs, fallPart, lane, note, assistKg: assist };
 }
 
 export async function addRun(db: D1Database, user: User, eventId: string, input: RunInput) {
@@ -129,7 +143,7 @@ export async function addRun(db: D1Database, user: User, eventId: string, input:
 	await db
 		.prepare(
 			`INSERT INTO runs (id, event_id, athlete_id, status, time_ms, reaction_ms, fall_part, lane, note,
-				created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				assist_kg, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		)
 		.bind(
 			id,
@@ -141,6 +155,7 @@ export async function addRun(db: D1Database, user: User, eventId: string, input:
 			v.fallPart,
 			v.lane,
 			v.note,
+			v.assistKg,
 			user.id,
 			now,
 			now
@@ -167,10 +182,20 @@ export async function updateRun(
 	const v = validateRun({ ...input, athleteId: '' });
 	await db
 		.prepare(
-			`UPDATE runs SET status = ?, time_ms = ?, reaction_ms = ?, fall_part = ?, lane = ?, note = ?, updated_at = ?
-			 WHERE id = ?`
+			`UPDATE runs SET status = ?, time_ms = ?, reaction_ms = ?, fall_part = ?, lane = ?, note = ?, assist_kg = ?,
+				updated_at = ? WHERE id = ?`
 		)
-		.bind(v.status, v.timeMs, v.reactionMs, v.fallPart, v.lane, v.note, Date.now(), runId)
+		.bind(
+			v.status,
+			v.timeMs,
+			v.reactionMs,
+			v.fallPart,
+			v.lane,
+			v.note,
+			v.assistKg,
+			Date.now(),
+			runId
+		)
 		.run();
 }
 
@@ -198,6 +223,7 @@ export interface StatsRun {
 	time_ms: number | null;
 	reaction_ms: number | null;
 	fall_part: WallPart | null;
+	assist_kg: number | null;
 	is_pb: number;
 }
 
@@ -209,7 +235,7 @@ export async function listAthleteRuns(
 ) {
 	const { results } = await db
 		.prepare(
-			`SELECT r.id, r.event_id, e.date, r.status, r.time_ms, r.reaction_ms, r.fall_part, ${PB_EXPR} AS is_pb
+			`SELECT r.id, r.event_id, e.date, r.status, r.time_ms, r.reaction_ms, r.fall_part, r.assist_kg, ${PB_EXPR} AS is_pb
 			 FROM runs r JOIN events e ON e.id = r.event_id
 			 WHERE r.athlete_id = ? AND (? IS NULL OR e.date >= ?) AND e.date <= ?
 			 ORDER BY e.date, r.created_at, r.id`
@@ -220,7 +246,13 @@ export async function listAthleteRuns(
 }
 
 export function computeStats(runs: StatsRun[]) {
-	const valid = runs.filter((r) => r.status === 'valid' && r.time_ms !== null);
+	// Bestzeit, Schnitt und Tagesbestzeiten nur ohne Entlastung
+	const valid = runs.filter(
+		(r) => r.status === 'valid' && r.time_ms !== null && r.assist_kg === null
+	);
+	const assisted = runs.filter(
+		(r) => r.status === 'valid' && r.time_ms !== null && r.assist_kg !== null
+	);
 	const times = valid.map((r) => r.time_ms!);
 	const reactions = runs
 		.filter((r) => r.status !== 'false_start' && r.reaction_ms !== null && r.reaction_ms >= 0)
@@ -246,6 +278,17 @@ export function computeStats(runs: StatsRun[]) {
 		if (cur === undefined || r.time_ms! < cur) bestByDay.set(r.date, r.time_ms!);
 	}
 
+	// Mit Entlastung: Tagesbestzeit pro Gewicht (damit man Gleiches mit Gleichem vergleicht)
+	const assistBest = new Map<string, { date: string; kg: number; time_ms: number }>();
+	for (const r of assisted) {
+		const key = `${r.date}|${r.assist_kg}`;
+		const cur = assistBest.get(key);
+		if (!cur || r.time_ms! < cur.time_ms)
+			assistBest.set(key, { date: r.date, kg: r.assist_kg!, time_ms: r.time_ms! });
+	}
+	const byKg = new Map<number, number[]>();
+	for (const r of assisted) byKg.set(r.assist_kg!, [...(byKg.get(r.assist_kg!) ?? []), r.time_ms!]);
+
 	return {
 		total: runs.length,
 		validCount: valid.length,
@@ -258,6 +301,17 @@ export function computeStats(runs: StatsRun[]) {
 		falseStartCount: runs.filter((r) => r.status === 'false_start').length,
 		fallsByPart,
 		daily: [...bestByDay].map(([date, time_ms]) => ({ date, time_ms })),
+		assistedCount: assisted.length,
+		assistDaily: [...assistBest.values()],
+		/** Pro Gewicht: Bestzeit, Schnitt, Anzahl (leichteste Entlastung zuerst) */
+		assistByKg: [...byKg]
+			.sort((a, b) => a[0] - b[0])
+			.map(([kg, times]) => ({
+				kg,
+				best: Math.min(...times),
+				avg: avg(times)!,
+				count: times.length
+			})),
 		pbs: runs
 			.filter((r) => r.is_pb === 1)
 			.map((r) => ({ date: r.date, time_ms: r.time_ms!, event_id: r.event_id }))

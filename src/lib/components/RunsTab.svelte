@@ -9,8 +9,10 @@
 		STATUS_KEYS,
 		WALL_PART_KEYS,
 		WALL_PARTS,
+		assistColor,
 		type RunStatus
 	} from '#lib/runs.ts';
+	import AssistPicker from './AssistPicker.svelte';
 
 	interface Run {
 		id: string;
@@ -24,6 +26,7 @@
 		fall_part: string | null;
 		lane: string | null;
 		note: string | null;
+		assist_kg: number | null;
 		is_pb: number;
 	}
 
@@ -49,6 +52,9 @@
 	let lane = $state('');
 	let note = $state('');
 	let showMore = $state(false);
+	// Entlastung bleibt nach dem Speichern an – im Wintertraining läuft man oft mehrere Runs damit
+	let assist = $state(false);
+	let assistKg = $state(10);
 	let saving = $state(false);
 	let timeInput = $state<HTMLInputElement | null>(null);
 	let reactionInput = $state<HTMLInputElement | null>(null);
@@ -102,12 +108,18 @@
 			}
 			g.runs.push(r);
 			if (r.status === 'fall') g.falls++;
-			if (r.status === 'valid' && r.time_ms !== null && (g.best === null || r.time_ms < g.best))
+			// Läufe mit Entlastung zählen nicht für Tagesbestzeit und Schnitt
+			if (
+				r.status === 'valid' &&
+				r.time_ms !== null &&
+				r.assist_kg === null &&
+				(g.best === null || r.time_ms < g.best)
+			)
 				g.best = r.time_ms;
 		}
 		for (const g of groups) {
 			const t = g.runs
-				.filter((r) => r.status === 'valid' && r.time_ms !== null)
+				.filter((r) => r.status === 'valid' && r.time_ms !== null && r.assist_kg === null)
 				.map((r) => r.time_ms!);
 			g.avg = t.length ? Math.round(t.reduce((x, y) => x + y, 0) / t.length) : null;
 		}
@@ -128,7 +140,9 @@
 		reaction: '',
 		fallPart: '',
 		lane: '',
-		note: ''
+		note: '',
+		assist: false,
+		assistKg: 10
 	});
 
 	function startEdit(r: Run) {
@@ -144,7 +158,9 @@
 			reaction: r.reaction_ms !== null ? formatMs(r.reaction_ms) : '',
 			fallPart: r.fall_part ?? '',
 			lane: r.lane ?? '',
-			note: r.note ?? ''
+			note: r.note ?? '',
+			assist: r.assist_kg !== null,
+			assistKg: r.assist_kg ?? assistKg
 		};
 	}
 </script>
@@ -273,6 +289,8 @@
 		{/if}
 		<input type="hidden" name="fallPart" value={fallPart} />
 
+		<AssistPicker bind:enabled={assist} bind:kg={assistKg} />
+
 		<button
 			type="button"
 			class="flex items-center gap-1 self-start text-sm text-muted"
@@ -309,7 +327,11 @@
 
 		{#if form?.action === 'addRun'}<FormError message={form.message} />{/if}
 		<button class="btn-primary min-h-14 text-lg" disabled={saving || !athleteId}>
-			{saving ? 'Speichert …' : 'Speichern & nächster Run'}
+			{saving
+				? 'Speichert …'
+				: assist
+					? `Speichern (${assistKg} kg) & nächster Run`
+					: 'Speichern & nächster Run'}
 		</button>
 	</form>
 {/if}
@@ -409,9 +431,11 @@
 							>
 								<span class="time w-8 text-sm text-muted">#{r.number}</span>
 								<span
-									class="time w-16 text-lg font-bold {r.time_ms !== null && r.time_ms === g.best
-										? 'text-accent'
-										: ''}"
+									class="time w-16 text-lg font-bold {r.assist_kg !== null
+										? 'text-muted'
+										: r.time_ms !== null && r.time_ms === g.best
+											? 'text-accent'
+											: ''}"
 								>
 									{r.status === 'fall' ? '–' : formatMs(r.time_ms)}
 								</span>
@@ -424,6 +448,15 @@
 											class="flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-contrast"
 										>
 											<Trophy class="size-3" /> PB
+										</span>
+									{/if}
+									{#if r.assist_kg !== null}
+										<span
+											class="time rounded-full px-2 py-0.5 text-xs font-bold text-white"
+											style="background-color: {assistColor(r.assist_kg)}"
+											title="Mit Entlastung – zählt nicht für Bestzeiten"
+										>
+											↑{r.assist_kg} kg
 										</span>
 									{/if}
 									{#if r.status !== 'valid'}
@@ -532,6 +565,7 @@
 												</button>
 											{/each}
 										</div>
+										<AssistPicker bind:enabled={edit.assist} bind:kg={edit.assistKg} compact />
 										<input
 											class="input bg-surface"
 											name="note"

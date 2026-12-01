@@ -121,16 +121,9 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
 
 ## Kamera-Auswahl
 
-Statt Gerätenamen zeigt die Station Knöpfe wie in der Kamera-App: **0,5× / 0,7× (Weitwinkel) · 1× ·
-2× · … · Vorne**. Aufgenommen wird in Full HD (1920×1080, bis 60 FPS, falls die Kamera das kann).
-
-- **iPhone/iPad:** Ultraweitwinkel und Tele werden an den Gerätenamen erkannt, die LiDAR-Kamera wird
-  ausgeblendet.
-- **Android:** 2×, 3× und 5× (und 0,5×, falls möglich) kommen über den Zoom der Hauptkamera.
-- **Weitwinkel:** Er heißt nach dem echten Zoom der Hauptkamera (z. B. „0,7×“). Sonst gilt die erste
-  weitere Rückkamera ohne Namen als **„Weitwinkel“** (bei Android meist richtig).
-- **Weitere Kameras,** die sich nicht zuordnen lassen, heißen „Kamera 2“, „Kamera 3“ usw.
-- **Die Wahl wird gemerkt.**
+Die Kamera wählt man in einer Liste mit den Namen, die das Gerät selbst liefert (z. B.
+„Rückseitige Ultraweitwinkelkamera“, „Rückseitige Telefotokamera“). Die Wahl wird gemerkt.
+Aufgenommen wird in Full HD (1920×1080, bis 60 FPS, falls die Kamera das kann).
 
 ## Sicherheit und Datenschutz
 

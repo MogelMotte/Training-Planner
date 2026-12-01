@@ -37,13 +37,6 @@
 		type QueueSummary
 	} from '#lib/station/queue.ts';
 	import {
-		applyZoom,
-		buildLenses,
-		zoomRange,
-		type Lens,
-		type ZoomRange
-	} from '#lib/station/lenses.ts';
-	import {
 		CLIMB_TIMEOUT_MS,
 		RaceRecorder,
 		type RaceRecording,
@@ -82,21 +75,6 @@
 	let cameraError = $state<string | null>(null);
 	let videoMeta = $state({ width: 0, height: 0, fps: 0 });
 	let previewEl = $state<HTMLVideoElement | null>(null);
-	/** Zoom-Bereiche der schon geöffneten Kameras (für die Auswahl 0,5× / 1× / 2× …) */
-	let zooms = $state<Record<string, ZoomRange | null>>({});
-	let lensKey = $state('');
-	const lenses = $derived(
-		buildLenses(
-			cameras.map((d) => ({ deviceId: d.deviceId, label: d.label })),
-			(id) => zooms[id] ?? null
-		)
-	);
-	/** aktuell gewählte Linse (gespeicherte Wahl, sonst passend zur laufenden Kamera) */
-	const activeLens = $derived(
-		lenses.find((l) => l.key === lensKey && l.deviceId === cameraId) ??
-			lenses.find((l) => l.deviceId === cameraId && (l.zoom === null || l.zoom === 1)) ??
-			null
-	);
 
 	/** Automatisch stoppen nach so vielen Sekunden Kletterzeit (einstellbar) */
 	const MAX_STOP_S = CLIMB_TIMEOUT_MS / 1000;
@@ -320,7 +298,6 @@
 			const st = track.getSettings();
 			videoMeta = { width: st.width ?? 0, height: st.height ?? 0, fps: st.frameRate ?? 30 };
 			cameraId = st.deviceId ?? deviceId ?? '';
-			zooms[cameraId] = zoomRange(track);
 			track.addEventListener('ended', () => {
 				cameraError = 'Kamera wurde getrennt.';
 				stream = null;
@@ -352,21 +329,6 @@
 	$effect(() => {
 		if (previewEl && previewEl.srcObject !== stream) previewEl.srcObject = stream;
 	});
-
-	const LENS_KEY = 'kamera-station-objektiv';
-	async function selectLens(l: Lens) {
-		if (recording) return;
-		if (l.deviceId !== cameraId) await startCamera(l.deviceId);
-		const track = stream?.getVideoTracks()[0];
-		if (track && l.zoom !== null) await applyZoom(track, l.zoom);
-		lensKey = l.key;
-		try {
-			// Beschriftung mit merken: Geräte-IDs können sich ändern, „0,5×“ bleibt „0,5×“
-			localStorage.setItem(LENS_KEY, JSON.stringify({ key: l.key, label: l.label }));
-		} catch {
-			// egal
-		}
-	}
 
 	/** Aufnahme von Hand beenden (z. B. Sturz, den die Zeitmessung nicht meldet) */
 	function stopNow() {
@@ -598,20 +560,14 @@
 			await refreshQueue();
 			await pollStatus();
 			let saved = '';
-			let savedLens: { key?: string; label?: string } = {};
 			try {
 				saved = localStorage.getItem(CAMERA_KEY) ?? '';
-				savedLens = JSON.parse(localStorage.getItem(LENS_KEY) ?? '{}') as typeof savedLens;
 				const stop = Number(localStorage.getItem(STOP_KEY));
 				if (stop >= 3 && stop <= MAX_STOP_S) stopAfterS = Math.round(stop);
 			} catch {
 				// egal
 			}
 			await startCamera(saved || undefined);
-			const lens =
-				lenses.find((l) => l.key === savedLens.key) ??
-				lenses.find((l) => l.label === savedLens.label);
-			if (lens) await selectLens(lens);
 			if (!simulation) {
 				let dev: string | null = null;
 				try {
@@ -775,28 +731,9 @@
 					muted
 					playsinline
 				></video>
-				<!-- Objektive wie in der Kamera-App -->
-				{#if lenses.length > 1}
-					<div
-						class="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-black/55 p-1 backdrop-blur"
-					>
-						{#each lenses as l (l.key)}
-							<button
-								class="min-w-11 rounded-full px-2.5 py-1.5 text-sm font-bold transition {activeLens?.key ===
-								l.key
-									? 'bg-white text-black'
-									: 'text-white'} disabled:opacity-50"
-								disabled={recording}
-								onclick={() => selectLens(l)}
-							>
-								{l.label}
-							</button>
-						{/each}
-					</div>
-				{/if}
 				{#if recording}
 					<button
-						class="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-red-600 px-6 py-3 text-lg font-black text-white shadow-xl"
+						class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-red-600 px-6 py-3 text-lg font-black text-white shadow-xl"
 						onclick={stopNow}
 					>
 						<Square class="size-5 fill-current" /> Aufnahme stoppen
@@ -813,16 +750,6 @@
 								Kamera starten
 							</button>
 						</div>
-					</div>
-				{/if}
-				<!-- schmale Bildschirme: QR-Code direkt in der Vorschau, damit er immer sichtbar ist -->
-				{#if qr}
-					<div
-						class="absolute right-2 bottom-2 w-24 rounded-lg bg-white p-1 md:hidden [&>svg]:h-auto [&>svg]:w-full"
-						aria-hidden="true"
-					>
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -- selbst erzeugtes SVG -->
-						{@html qr}
 					</div>
 				{/if}
 				<span
@@ -896,6 +823,21 @@
 					</p>
 				</div>
 				<label class="flex flex-col gap-2">
+					<span class="text-sm font-medium text-muted">Kamera</span>
+					<select
+						class="input"
+						value={cameraId}
+						disabled={recording || cameras.length < 2}
+						onchange={(e) => startCamera(e.currentTarget.value)}
+					>
+						{#each cameras as c, i (c.deviceId)}
+							<option value={c.deviceId}>{c.label || `Kamera ${i + 1}`}</option>
+						{:else}
+							<option value="">Standard-Kamera</option>
+						{/each}
+					</select>
+				</label>
+				<label class="flex flex-col gap-2 sm:col-span-2">
 					<span class="flex items-center justify-between text-sm font-medium text-muted">
 						<span class="flex items-center gap-1.5">
 							<Timer class="size-4" /> Automatisch stoppen

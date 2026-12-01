@@ -18,8 +18,16 @@ const MAX_VIDEOS = 20;
 const MAX_BYTES = 600 * 1024 * 1024;
 const MEMORY_VIDEOS = 3;
 
-interface Stored extends FrameSet {
+/**
+ * Gespeichert werden reine Bytes statt Blobs: Safari auf dem iPhone kann in IndexedDB
+ * abgelegte Blobs nach einem Neustart teils nicht mehr lesen.
+ */
+interface Stored {
 	id: string;
+	frames: { t: number; data: ArrayBuffer }[];
+	width: number;
+	height: number;
+	duration: number;
 	bytes: number;
 	lastUsed: number;
 }
@@ -47,8 +55,13 @@ function openDb(): Promise<IDBDatabase | null> {
 	if (typeof indexedDB === 'undefined') return Promise.resolve(null);
 	dbPromise ??= new Promise((resolve) => {
 		try {
-			const req = indexedDB.open(DB_NAME, 1);
-			req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+			// Version 2: Bytes statt Blobs – alte Einträge werden verworfen
+			const req = indexedDB.open(DB_NAME, 2);
+			req.onupgradeneeded = () => {
+				const db = req.result;
+				if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
+				db.createObjectStore(STORE, { keyPath: 'id' });
+			};
 			req.onsuccess = () => resolve(req.result);
 			req.onerror = () => resolve(null);
 			req.onblocked = () => resolve(null);
@@ -73,9 +86,17 @@ async function loadStored(id: string): Promise<FrameSet | null> {
 		const tx = db.transaction(STORE, 'readwrite');
 		const store = tx.objectStore(STORE);
 		const row = (await request(store.get(id))) as Stored | undefined;
-		if (!row?.frames?.length) return null;
+		if (!row?.frames?.length || !(row.frames[0].data instanceof ArrayBuffer)) return null;
 		store.put({ ...row, lastUsed: Date.now() });
-		return { frames: row.frames, width: row.width, height: row.height, duration: row.duration };
+		return {
+			frames: row.frames.map((f) => ({
+				t: f.t,
+				jpeg: new Blob([f.data], { type: 'image/jpeg' })
+			})),
+			width: row.width,
+			height: row.height,
+			duration: row.duration
+		};
 	} catch {
 		return null;
 	}
@@ -88,6 +109,9 @@ async function save(id: string, set: FrameSet) {
 		// Dauerhaften Speicher anfragen (sonst darf der Browser bei Platzmangel löschen)
 		void navigator.storage?.persist?.().catch(() => false);
 		const bytes = set.frames.reduce((sum, f) => sum + f.jpeg.size, 0);
+		const data = await Promise.all(
+			set.frames.map(async (f) => ({ t: f.t, data: await f.jpeg.arrayBuffer() }))
+		);
 		const tx = db.transaction(STORE, 'readwrite');
 		const store = tx.objectStore(STORE);
 		const all = (await request(store.getAll())) as Stored[];
@@ -101,7 +125,16 @@ async function save(id: string, set: FrameSet) {
 			total -= old.bytes || 0;
 			count--;
 		}
-		if (bytes <= MAX_BYTES) store.put({ id, ...set, bytes, lastUsed: Date.now() } satisfies Stored);
+		if (bytes <= MAX_BYTES)
+			store.put({
+				id,
+				frames: data,
+				width: set.width,
+				height: set.height,
+				duration: set.duration,
+				bytes,
+				lastUsed: Date.now()
+			} satisfies Stored);
 	} catch {
 		// Speichern ist nur ein Bonus
 	}
@@ -220,4 +253,15 @@ export function getFrames(
 export function prepareFrames(id: string, url: string) {
 	if (memory.has(id) || jobs.has(id)) return;
 	void getFrames(id, url).promise;
+}
+
+/** Gespeicherte Bilder verwerfen (z. B. wenn sie sich nicht mehr anzeigen lassen). */
+export async function forgetFrames(id: string) {
+	memory.delete(id);
+	try {
+		const db = await openDb();
+		db?.transaction(STORE, 'readwrite').objectStore(STORE).delete(id);
+	} catch {
+		// egal
+	}
 }

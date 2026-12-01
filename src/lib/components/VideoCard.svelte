@@ -4,7 +4,7 @@
 	 * Vorschaubild füllt die ganze Kachel, Zeit und Reaktion liegen direkt auf dem Bild.
 	 */
 	import { Play, Video } from '@lucide/svelte';
-	import { formatMs } from '#lib/runs.ts';
+	import { assistColor, formatMs } from '#lib/runs.ts';
 	import type { RunInfo } from '#lib/video/labels.ts';
 	import { formatDuration } from '#lib/video/limits.ts';
 
@@ -96,6 +96,15 @@
 				<span class="time text-xl leading-none font-extrabold {result.cls}">{result.text}</span>
 				{#if run?.reactionMs != null}
 					<span class="time text-xs text-white/70">RT {formatMs(run.reactionMs)}</span>
+				{/if}
+				{#if run?.assistKg != null}
+					<span
+						class="time rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white"
+						style="background-color: {assistColor(run.assistKg)}"
+						title="Mit Entlastung"
+					>
+						↑{run.assistKg} kg
+					</span>
 				{/if}
 			</span>
 		{/if}

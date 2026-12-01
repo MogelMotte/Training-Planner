@@ -78,7 +78,14 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		run_status: v.run_status,
 		run_time_ms: v.run_time_ms,
 		run_reaction_ms: v.run_reaction_ms,
-		run_label: runLabelLong(v.run_number, v.run_status, v.run_time_ms, v.run_reaction_ms)
+		run_assist_kg: v.run_assist_kg,
+		run_label: runLabelLong(
+			v.run_number,
+			v.run_status,
+			v.run_time_ms,
+			v.run_reaction_ms,
+			v.run_assist_kg
+		)
 	}));
 
 	return {
@@ -119,7 +126,9 @@ function runInput(form: FormData) {
 		reactionMs: parseSeconds(field(form, 'reaction')),
 		fallPart: field(form, 'fallPart'),
 		lane: field(form, 'lane'),
-		note: field(form, 'note')
+		note: field(form, 'note'),
+		// Entlastung nur, wenn der Schalter an ist
+		assistKg: field(form, 'assist') === '1' ? Number(field(form, 'assistKg')) : null
 	};
 }
 

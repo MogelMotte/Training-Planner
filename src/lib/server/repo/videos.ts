@@ -49,6 +49,7 @@ export interface VideoRow {
 	run_status: string | null;
 	run_time_ms: number | null;
 	run_reaction_ms: number | null;
+	run_assist_kg: number | null;
 	run_number: number | null;
 }
 
@@ -58,6 +59,7 @@ const COLS = `v.id, v.event_id, v.athlete_id, u.name AS athlete_name, u.tag AS a
 	e.date AS event_date, e.title AS event_title, e.category AS event_category, e.type AS event_type,
 	e.start_time AS event_start_time, r.status AS run_status, r.time_ms AS run_time_ms,
 	r.reaction_ms AS run_reaction_ms,
+	r.assist_kg AS run_assist_kg,
 	CASE WHEN r.id IS NULL THEN NULL ELSE (
 		SELECT COUNT(*) FROM runs r2 WHERE r2.event_id = r.event_id AND r2.athlete_id = r.athlete_id
 		AND (r2.created_at < r.created_at OR (r2.created_at = r.created_at AND r2.id <= r.id))

@@ -15,7 +15,13 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		error(404, 'Video nicht gefunden.');
 	const label =
 		v.event_title || eventStyle({ type: v.event_type, category: v.event_category }).label;
-	const run = runLabelLong(v.run_number, v.run_status, v.run_time_ms, v.run_reaction_ms);
+	const run = runLabelLong(
+		v.run_number,
+		v.run_status,
+		v.run_time_ms,
+		v.run_reaction_ms,
+		v.run_assist_kg
+	);
 	return {
 		video: {
 			id: v.id,

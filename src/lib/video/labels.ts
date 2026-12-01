@@ -12,11 +12,13 @@ export function runLabelLong(
 	number: number | null,
 	status: string | null,
 	timeMs: number | null,
-	reactionMs: number | null
+	reactionMs: number | null,
+	assistKg: number | null = null
 ) {
 	const base = runLabel(number, status, timeMs);
 	if (!base) return null;
-	return reactionMs === null ? base : `${base} · RT ${formatMs(reactionMs)}`;
+	const withRt = reactionMs === null ? base : `${base} · RT ${formatMs(reactionMs)}`;
+	return assistKg === null ? withRt : `${withRt} · ↑${assistKg} kg`;
 }
 
 /** z. B. „Mia_2026-11-30_Run-3_5.130.mp4“ – nur Zeichen, die überall als Dateiname gehen. */
@@ -53,6 +55,8 @@ export interface RunInfo {
 	status: string | null;
 	timeMs: number | null;
 	reactionMs: number | null;
+	/** Entlastung in kg (null = ohne) */
+	assistKg: number | null;
 }
 
 /** Run-Daten eines Videos für die Anzeige (null = ohne Run). */
@@ -61,12 +65,14 @@ export function runInfo(v: {
 	run_status: string | null;
 	run_time_ms: number | null;
 	run_reaction_ms: number | null;
+	run_assist_kg?: number | null;
 }): RunInfo | null {
 	if (v.run_number === null) return null;
 	return {
 		number: v.run_number,
 		status: v.run_status,
 		timeMs: v.run_time_ms,
-		reactionMs: v.run_reaction_ms
+		reactionMs: v.run_reaction_ms,
+		assistKg: v.run_assist_kg ?? null
 	};
 }

@@ -1,18 +1,39 @@
 <script lang="ts">
 	/**
 	 * Interaktive Wandkarte (maßstabsgetreu nach IFSC-Plan): Griffe, Tritte, Standflächen
-	 * und Buzzer antippen, um Notizen genau zu dieser Stelle zu sehen oder zu schreiben.
-	 * Stellen mit Notizen bekommen eine Zahl.
+	 * und Buzzer antippen. Die Griffe haben die echte Speedgriff-Form und sind um ihre
+	 * Hauptschraube in Richtung des Ausrichtungspunkts gedreht. Stellen mit Notizen
+	 * bekommen eine Zahl.
 	 */
-	import { HOLES, PANEL, SPOTS, VIEWS, type Spot, type WallNotePart } from '#lib/wall.ts';
+	import {
+		HOLD_BOLT,
+		HOLD_OUTLINE,
+		HOLD_SCALE,
+		HOLD_SCREWS,
+		HOLD_TIP_OFFSET,
+		HOLES,
+		PANEL,
+		SPOTS,
+		VIEWS,
+		type Spot,
+		type WallViewKey
+	} from '#lib/wall.ts';
 
 	let {
 		view,
 		counts = {},
-		selected = $bindable(null)
-	}: { view: WallNotePart; counts?: Record<string, number>; selected?: string | null } = $props();
+		selected = $bindable(null),
+		maxHeight = '72dvh'
+	}: {
+		view: WallViewKey;
+		counts?: Record<string, number>;
+		selected?: string | null;
+		maxHeight?: string;
+	} = $props();
 
 	const v = $derived(VIEWS[view]);
+	/** Ganze Wand wird viel kleiner dargestellt: Zahlen und Beschriftungen entsprechend größer */
+	const k = $derived(view === 'alle' ? 2.6 : 1);
 	const height = $derived(v.top - v.bottom);
 	/** y (mm von unten) → SVG-y (von oben) */
 	const Y = (y: number) => v.top - y;
@@ -34,9 +55,9 @@
 		)
 	);
 
-	// IFSC-Speedgriff: Spitze in Richtung +x (Ausrichtung laut Plan), rundes Ende gegenüber
-	const HOLD =
-		'M190,0 C70,18 40,35 -5,118 C-25,45 -55,32 -112,26 A34,34 0 1 1 -112,-26 C-55,-32 -25,-45 -5,-118 C40,-35 70,-18 190,0 Z';
+	/** Griff um die Hauptschraube drehen: Spitze zeigt zum Ausrichtungspunkt laut IFSC-Plan */
+	const holdTransform = (s: Spot, cy: number) =>
+		`translate(${s.x} ${cy}) rotate(${s.rot + HOLD_TIP_OFFSET}) scale(${HOLD_SCALE}) translate(${-HOLD_BOLT.x} ${-HOLD_BOLT.y})`;
 
 	function select(s: Spot) {
 		selected = selected === s.id ? null : s.id;
@@ -53,7 +74,7 @@
 <svg
 	viewBox="{v.x} 0 {v.width} {height}"
 	class="mx-auto block w-full touch-manipulation select-none"
-	style="max-height: 72dvh"
+	style="max-height: {maxHeight}"
 	role="group"
 	aria-label="Wandkarte"
 >
@@ -62,10 +83,10 @@
 		y="0"
 		width={v.width}
 		{height}
-		rx="80"
+		rx={80 * k}
 		fill="var(--surface-2)"
 		stroke="var(--border)"
-		stroke-width="8"
+		stroke-width={8 * k}
 	/>
 
 	<!-- Panelgrenzen und Lochraster -->
@@ -75,7 +96,7 @@
 		y1="0"
 		y2={height}
 		stroke="var(--border)"
-		stroke-width="10"
+		stroke-width={10 * k}
 		opacity="0.7"
 	/>
 	{#each panelRows as py (py)}
@@ -85,18 +106,18 @@
 			y1={Y(py)}
 			y2={Y(py)}
 			stroke="var(--border)"
-			stroke-width="8"
+			stroke-width={8 * k}
 			opacity="0.7"
 		/>
 	{/each}
 	{#each holes as h (`${h.x}-${h.y}`)}
-		<circle cx={h.x} cy={Y(h.y)} r="11" fill="var(--muted)" opacity="0.45" />
+		<circle cx={h.x} cy={Y(h.y)} r={11 * k} fill="var(--muted)" opacity="0.4" />
 	{/each}
 	{#each panelLabels as i (i)}
 		<text
-			x={v.x + 40}
-			y={Y(i * PANEL) - 40}
-			font-size="80"
+			x={v.x + 40 * k}
+			y={Y(i * PANEL) - 40 * k}
+			font-size={80 * k}
 			font-weight="600"
 			fill="var(--muted)"
 			opacity="0.7"
@@ -104,10 +125,10 @@
 			SN{i + 1}
 		</text>
 		<text
-			x={v.x + v.width - 40}
-			y={Y(i * PANEL) - 40}
+			x={v.x + v.width - 40 * k}
+			y={Y(i * PANEL) - 40 * k}
 			text-anchor="end"
-			font-size="80"
+			font-size={80 * k}
 			font-weight="600"
 			fill="var(--muted)"
 			opacity="0.7"
@@ -145,10 +166,10 @@
 							? 'var(--surface)'
 							: 'color-mix(in srgb, var(--muted) 20%, transparent)'}
 					stroke={active ? 'var(--accent)' : 'var(--muted)'}
-					stroke-width={active ? 20 : 9}
+					stroke-width={(active ? 20 : 9) * k}
 					stroke-dasharray={s.kind === 'stand' && !active ? '36 28' : undefined}
 				/>
-				{#if s.kind === 'buzzer'}
+				{#if s.kind === 'buzzer' && view !== 'alle'}
 					<text
 						x={s.x}
 						y={cy + 28}
@@ -162,7 +183,7 @@
 				{/if}
 			{:else if s.kind === 'foot'}
 				<!-- größere unsichtbare Tippfläche -->
-				<circle cx={s.x} {cy} r="130" fill="transparent" />
+				<circle cx={s.x} {cy} r={130 * k} fill="transparent" />
 				<ellipse
 					cx={s.x}
 					{cy}
@@ -173,33 +194,37 @@
 					opacity={active ? 1 : 0.8}
 				/>
 			{:else}
-				<circle cx={s.x} {cy} r="210" fill="transparent" />
-				<path
-					d={HOLD}
-					transform="translate({s.x} {cy}) rotate({s.rot})"
-					fill={active ? 'var(--accent)' : 'var(--muted)'}
-					opacity={active ? 1 : 0.85}
-					stroke={active ? 'var(--text)' : 'none'}
-					stroke-width="10"
-				/>
+				<circle cx={s.x} {cy} r={220 * k} fill="transparent" />
+				<g transform={holdTransform(s, cy)}>
+					<path
+						d={HOLD_OUTLINE}
+						fill={active ? 'var(--accent)' : 'var(--muted)'}
+						opacity={active ? 1 : 0.85}
+						stroke={active ? 'var(--text)' : 'none'}
+						stroke-width="2.5"
+					/>
+					<circle cx={HOLD_BOLT.x} cy={HOLD_BOLT.y} r={HOLD_BOLT.r} fill="var(--surface-2)" />
+					{#each HOLD_SCREWS as sc (sc.x)}
+						<circle cx={sc.x} cy={sc.y} r="1.6" fill="var(--surface-2)" opacity="0.85" />
+					{/each}
+				</g>
 			{/if}
 
 			{#if n}
-				{@const bx = s.x + (s.kind === 'hold' ? 150 : 95)}
-				{@const by = cy - (s.kind === 'hold' ? 150 : 95)}
+				{@const off = (s.kind === 'hold' ? 170 : 95) * k}
 				<circle
-					cx={bx}
-					cy={by}
-					r="68"
+					cx={s.x + off}
+					cy={cy - off}
+					r={68 * k}
 					fill="var(--accent)"
 					stroke="var(--surface)"
-					stroke-width="14"
+					stroke-width={14 * k}
 				/>
 				<text
-					x={bx}
-					y={by + 30}
+					x={s.x + off}
+					y={cy - off + 30 * k}
 					text-anchor="middle"
-					font-size="86"
+					font-size={86 * k}
 					font-weight="800"
 					fill="var(--accent-contrast)"
 				>

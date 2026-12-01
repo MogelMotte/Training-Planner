@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { ChevronDown, Pencil, Plus, Trash2 } from '@lucide/svelte';
+	import { Pencil, Plus, Trash2 } from '@lucide/svelte';
 	import { labelShortDate, todayISO } from '#lib/dates.ts';
 	import FormError from './FormError.svelte';
 
@@ -40,11 +40,8 @@
 	} = $props();
 
 	let adding = $state(false);
-	let showHistory = $state(false);
 	let editing = $state<string | null>(null);
 
-	const latest = $derived(notes[0] ?? null);
-	const older = $derived(notes.slice(1));
 	const key = $derived(`${area}:${topic}${spot ? `@${spot}` : ''}`);
 	const addError = $derived(form?.action === 'addNote' && form.topic === key ? form.message : null);
 
@@ -182,30 +179,17 @@
 		</form>
 	{/if}
 
-	{#if latest}
-		<div
-			class="border-l-2 pl-3 {latest.author_id === latest.athlete_id
-				? 'border-muted'
-				: 'border-accent'}"
-		>
-			{@render noteBody(latest, true)}
-		</div>
-		{#if older.length}
-			<button
-				type="button"
-				class="flex items-center gap-1 self-start text-sm text-muted"
-				onclick={() => (showHistory = !showHistory)}
-				aria-expanded={showHistory}
-			>
-				<ChevronDown class="size-4 transition {showHistory ? 'rotate-180' : ''}" />
-				Verlauf ({older.length} ältere)
-			</button>
-			{#if showHistory}
-				<ul class="flex flex-col gap-3 border-l-2 border-border pl-3">
-					{#each older as n (n.id)}<li>{@render noteBody(n, false)}</li>{/each}
-				</ul>
-			{/if}
-		{/if}
+	{#if notes.length}
+		<!-- alle Notizen untereinander, neueste zuerst -->
+		<ul class="flex flex-col gap-3">
+			{#each notes as n, i (n.id)}
+				<li
+					class="border-l-2 pl-3 {n.author_id === n.athlete_id ? 'border-muted' : 'border-accent'}"
+				>
+					{@render noteBody(n, i === 0)}
+				</li>
+			{/each}
+		</ul>
 	{:else if !adding}
 		<p class="text-sm text-muted">Noch keine Notiz.</p>
 	{/if}

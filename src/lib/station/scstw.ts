@@ -290,8 +290,17 @@ export function laneResult(l: LaneSnapshot, lane: number, reason: EndReason): La
 				uncertain: reactionMs === null
 			};
 		default: {
-			// Nicht abgeschlossen (Abbruch, Zeitüberschreitung, …)
 			const neverStarted = l.state === 'IDLE' && !l.reactionTime && !l.climbingTime;
+			// Automatischer Stopp nach der eingestellten Kletterzeit: wer noch „läuft“, ist gestürzt
+			// (die Zeitmessung bekommt einen Sturz nicht immer mit, z. B. allein im Training)
+			if (reason === 'timeout' && !neverStarted)
+				return {
+					...base,
+					status: 'fall',
+					timeMs: null,
+					note: 'Automatisch gestoppt – als Sturz gewertet'
+				};
+			// Nicht abgeschlossen (Abbruch, von Hand gestoppt, …)
 			return {
 				...base,
 				status: 'unfinished',

@@ -194,14 +194,14 @@ describe('Aufnahme starten und beenden', () => {
 		expect(rec.lanes[0]).toMatchObject({ status: 'unfinished', reactionMs: 150, timeMs: null });
 	});
 
-	it('Zeitlimit: 40 s ab Kletterbeginn, kein Fall und keine Zeit erfunden', () => {
+	it('Zeitlimit: 40 s ab Kletterbeginn, gilt als Sturz, keine Zeit erfunden', () => {
 		const r = recorder();
 		r.onSnapshot(snap('STARTING', [lane('READY_FOOT_DOWN'), lane('DISABLED')], 10), 0);
 		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3160), lane('DISABLED')], 3010), 3000);
 		expect(r.tick(42_900)).toEqual([]);
 		const [rec] = stops(r.tick(43_010));
 		expect(rec.endReason).toBe('timeout');
-		expect(rec.lanes[0]).toMatchObject({ status: 'unfinished', timeMs: null, reactionMs: 160 });
+		expect(rec.lanes[0]).toMatchObject({ status: 'fall', timeMs: null, reactionMs: 160 });
 	});
 
 	it('Fall wird als Fall übernommen', () => {
@@ -280,7 +280,11 @@ describe('Aufnahme starten und beenden', () => {
 		expect(r.tick(12_900)).toEqual([]);
 		const [rec] = stops(r.tick(13_010));
 		expect(rec).toMatchObject({ endReason: 'timeout' });
-		expect(rec.lanes[0]).toMatchObject({ status: 'unfinished', timeMs: null });
+		expect(rec.lanes[0]).toMatchObject({
+			status: 'fall',
+			timeMs: null,
+			note: 'Automatisch gestoppt – als Sturz gewertet'
+		});
 	});
 
 	it('Von Hand stoppen: Aufnahme endet, keine neue im selben Lauf', () => {

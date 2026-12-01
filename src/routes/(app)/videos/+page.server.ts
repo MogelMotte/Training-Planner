@@ -2,6 +2,7 @@ import { eventStyle } from '#lib/categories.ts';
 import { isISODate } from '#lib/dates.ts';
 import { db } from '#lib/server/env.ts';
 import { requireUser } from '#lib/server/guard.ts';
+import { countOpenRecordings, myConnections } from '#lib/server/repo/stations.ts';
 import { listVisibleVideos } from '#lib/server/repo/videos.ts';
 import { runLabelLong } from '#lib/video/labels.ts';
 import type { PageServerLoad } from './$types';
@@ -24,7 +25,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		athleteId || from || to
 			? await listVisibleVideos(database, user, { athleteId, from, to })
 			: all.slice(0, 300);
+	const [openRecordings, connections] = await Promise.all([
+		countOpenRecordings(database, user),
+		myConnections(database, user)
+	]);
 	return {
+		openRecordings,
+		stationConnected: connections.length > 0,
 		filters: { athleteId, from, to, groupBy },
 		athletes: [...athletes]
 			.map(([id, label]) => ({ id, label }))

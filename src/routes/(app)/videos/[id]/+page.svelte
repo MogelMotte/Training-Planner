@@ -13,7 +13,7 @@
 	import FormError from '#lib/components/FormError.svelte';
 	import VideoImmersive from '#lib/components/VideoImmersive.svelte';
 	import { labelShortDate } from '#lib/dates.ts';
-	import { assistColor, formatMs } from '#lib/runs.ts';
+	import { assistColor, formatMs, runResultLabel } from '#lib/runs.ts';
 	import { isSection, SECTION_KEYS, SECTIONS } from '#lib/parts.ts';
 	import { formatBytes, formatDuration } from '#lib/video/limits.ts';
 	import type { PageProps } from './$types';
@@ -111,9 +111,11 @@
 				<span
 					class="text-xl font-extrabold {v.run.status === 'fall'
 						? 'text-amber-500'
-						: 'text-danger'}"
+						: v.run.status === 'false_start'
+							? 'text-danger'
+							: 'text-muted'}"
 				>
-					{v.run.status === 'fall' ? 'Fall' : 'Fehlstart'}
+					{runResultLabel(v.run.status, null)}
 				</span>
 			{/if}
 			{#if v.run.reactionMs !== null}

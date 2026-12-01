@@ -5,7 +5,7 @@
 	 */
 	import { Play, Video } from '@lucide/svelte';
 	import { isSection, SECTIONS } from '#lib/parts.ts';
-	import { assistColor, formatMs } from '#lib/runs.ts';
+	import { assistColor, formatMs, runResultLabel } from '#lib/runs.ts';
 	import type { RunInfo } from '#lib/video/labels.ts';
 	import { formatDuration } from '#lib/video/limits.ts';
 
@@ -40,9 +40,15 @@
 				? null
 				: run.status === 'valid'
 					? { text: formatMs(run.timeMs), cls: 'text-white' }
-					: run.status === 'fall'
-						? { text: 'Fall', cls: 'text-amber-300' }
-						: { text: 'Fehlstart', cls: 'text-red-300' }
+					: {
+							text: runResultLabel(run.status, run.timeMs),
+							cls:
+								run.status === 'fall'
+									? 'text-amber-300'
+									: run.status === 'false_start'
+										? 'text-red-300'
+										: 'text-white/70'
+						}
 	);
 </script>
 

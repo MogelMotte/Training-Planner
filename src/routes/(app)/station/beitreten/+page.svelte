@@ -1,0 +1,237 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { Camera, CircleCheck, Info, Plus, Unplug, Users } from '@lucide/svelte';
+	import FormError from '#lib/components/FormError.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { labelDayMonth, labelWeekdayShort } from '#lib/dates.ts';
+	import { TIME_ZONE } from '#lib/format.ts';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	const isCoach = $derived(data.user.role === 'coach');
+	const clock = new Intl.DateTimeFormat('de-CH', {
+		timeZone: TIME_ZONE,
+		hour: '2-digit',
+		minute: '2-digit'
+	});
+
+	// Coaches: Gruppe wählen; Athlet:innen: einzeln
+	let groupId = $state('');
+	$effect.pre(() => {
+		if (!groupId && data.options?.groups.length) groupId = data.options.groups[0].id;
+	});
+	const group = $derived(data.options?.groups.find((g) => g.id === groupId) ?? null);
+	const choice = $derived(isCoach ? group : (data.options?.individual ?? null));
+
+	// Training: gerade angelegtes, sonst Vorschlag
+	let eventId = $state('');
+	const created = $derived(form?.action === 'createSession' ? form.created : null);
+	$effect.pre(() => {
+		const list = choice?.sessions ?? [];
+		if (created && list.some((s) => s.id === created.id)) eventId = created.id;
+		else if (!list.some((s) => s.id === eventId)) eventId = choice?.suggested ?? list[0]?.id ?? '';
+	});
+
+	let showCreate = $state(false);
+	$effect.pre(() => {
+		if (choice && !choice.sessions.length) showCreate = true;
+	});
+	$effect.pre(() => {
+		if (created) showCreate = false;
+	});
+
+	const joined = $derived(form?.action === 'join' && 'joined' in form ? form.joined : null);
+	const msg = (action: string) =>
+		form?.action === action && 'message' in form ? form.message : null;
+
+	const sessionLabel = (s: { title: string; date: string; start_time: string | null }) =>
+		`${labelWeekdayShort(s.date)} ${labelDayMonth(s.date)}${s.start_time ? ` · ${s.start_time}` : ''} · ${s.title}`;
+</script>
+
+<svelte:head><title>Kamera-Station · Speed Planner</title></svelte:head>
+
+<PageHeader title="Kamera-Station" subtitle="Mit der Station verbinden" />
+
+<div class="mx-auto flex max-w-xl flex-col gap-4 px-4 py-4 md:px-8">
+	{#if joined}
+		<section class="flex flex-col items-center gap-3 card p-6 text-center">
+			<CircleCheck class="size-12 text-success" />
+			<h2 class="text-lg font-bold">Verbunden</h2>
+			<p class="text-sm text-muted">
+				Rennen, die ab jetzt starten, werden aufgenommen. Die Verbindung endet automatisch um
+				<strong class="text-text">{clock.format(joined.expiresAt)}</strong>.
+			</p>
+			<a class="btn-primary" href="/videos/aufnahmen">Zu den Aufnahmen</a>
+		</section>
+	{:else if data.codeError}
+		<section class="flex flex-col gap-2 card p-4">
+			<FormError message={data.codeError} />
+		</section>
+	{:else if data.options}
+		<section
+			class="flex items-start gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm"
+		>
+			<Info class="mt-0.5 size-5 shrink-0 text-accent" />
+			<div class="flex flex-col gap-1">
+				<p class="font-semibold">Gut zu wissen</p>
+				<p class="text-muted">
+					Die Kamera filmt beide Bahnen in einem Video. Jede Aufnahme ist 7 Tage lang für alle
+					sichtbar, die beim Start verbunden waren (und deren Coaches), bis die Bahnen zugeordnet
+					sind. Du bekommst nur Rennen, die nach dem Beitreten beginnen.
+				</p>
+			</div>
+		</section>
+
+		{#if isCoach && !data.options.groups.length}
+			<p class="card p-4 text-sm text-muted">
+				Du hast noch keine Gruppe als Coach. Lege zuerst unter „Team“ eine Gruppe an.
+			</p>
+		{:else if !choice}
+			<p class="card p-4 text-sm text-muted">Hier gibt es nichts zu verbinden.</p>
+		{:else}
+			<form
+				method="POST"
+				action="?/join"
+				class="flex flex-col gap-4 card p-4"
+				use:enhance={() =>
+					({ update }) =>
+						update({ reset: false })}
+			>
+				<input type="hidden" name="code" value={data.code} />
+				<input type="hidden" name="kind" value={isCoach ? 'group' : 'athlete'} />
+
+				{#if isCoach}
+					<label class="flex flex-col gap-1.5">
+						<span class="flex items-center gap-2 text-sm font-medium text-muted">
+							<Users class="size-4" /> Für Gruppe
+						</span>
+						<select class="input" name="groupId" bind:value={groupId}>
+							{#each data.options.groups as g (g.id)}
+								<option value={g.id}>{g.name} ({g.athletes})</option>
+							{/each}
+						</select>
+					</label>
+					<p class="-mt-2 text-xs text-muted">
+						Alle Athlet:innen des gewählten Trainings sind verbunden. Wer selbst einzeln verbunden
+						ist, behält die eigene Verbindung.
+					</p>
+				{:else}
+					<p class="flex items-center gap-2 text-sm font-medium">
+						<Camera class="size-4 text-accent" /> Du verbindest dich einzeln.
+					</p>
+				{/if}
+
+				{#if choice.sessions.length}
+					<label class="flex flex-col gap-1.5">
+						<span class="text-sm font-medium text-muted">Training</span>
+						<select class="input" name="eventId" bind:value={eventId}>
+							{#each choice.sessions as s (s.id)}
+								<option value={s.id}>
+									{sessionLabel(s)}{s.id === choice.suggested ? ' (Vorschlag)' : ''}
+								</option>
+							{/each}
+						</select>
+						{#if choice.ambiguous}
+							<span class="text-xs text-amber-500">
+								Mehrere Trainings passen – bitte prüf die Auswahl.
+							</span>
+						{:else if !choice.suggested}
+							<span class="text-xs text-muted">
+								Kein Training passt gerade zeitlich – wähl eins aus oder lege ein neues an.
+							</span>
+						{/if}
+					</label>
+				{/if}
+
+				<FormError message={msg('join')} />
+				<button class="btn-primary" disabled={!eventId}>Verbinden</button>
+			</form>
+
+			<!-- Neues Training anlegen -->
+			<section class="card p-4">
+				{#if showCreate}
+					<form
+						method="POST"
+						action="?/createSession"
+						class="flex flex-col gap-3"
+						use:enhance={() =>
+							({ update }) =>
+								update({ reset: false })}
+					>
+						<h2 class="font-bold">Neues Wand-Training</h2>
+						{#if isCoach}<input type="hidden" name="groupId" value={groupId} />{/if}
+						<label class="flex flex-col gap-1.5">
+							<span class="text-sm font-medium text-muted">Datum</span>
+							<input class="input" type="date" name="date" value={data.newSession.date} required />
+						</label>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1.5">
+								<span class="text-sm font-medium text-muted">Von</span>
+								<input
+									class="input"
+									type="time"
+									name="startTime"
+									value={data.newSession.start}
+									required
+								/>
+							</label>
+							<label class="flex flex-col gap-1.5">
+								<span class="text-sm font-medium text-muted">Bis</span>
+								<input class="input" type="time" name="endTime" value={data.newSession.end} />
+							</label>
+						</div>
+						<FormError message={msg('createSession')} />
+						<div class="grid grid-cols-2 gap-2">
+							{#if choice.sessions.length}
+								<button type="button" class="btn-secondary" onclick={() => (showCreate = false)}>
+									Abbrechen
+								</button>
+							{/if}
+							<button class="btn-primary {choice.sessions.length ? '' : 'col-span-2'}">
+								Anlegen
+							</button>
+						</div>
+					</form>
+				{:else}
+					<button
+						type="button"
+						class="flex w-full items-center gap-2 text-sm font-semibold text-accent"
+						onclick={() => (showCreate = true)}
+					>
+						<Plus class="size-4" /> Neues Training anlegen
+					</button>
+				{/if}
+			</section>
+		{/if}
+	{/if}
+
+	{#if data.connections.length}
+		<section class="card p-4">
+			<h2 class="mb-3 font-bold">Aktive Verbindungen</h2>
+			<FormError message={msg('leave')} />
+			<ul class="flex flex-col gap-2">
+				{#each data.connections as c (c.id)}
+					<li class="flex items-center justify-between gap-3 rounded-xl bg-surface-2 p-3">
+						<div class="min-w-0">
+							<p class="truncate font-semibold">
+								{c.kind === 'group' ? `Gruppe ${c.group_name ?? ''}` : 'Du (einzeln)'}
+							</p>
+							<p class="truncate text-xs text-muted">
+								{c.event_title || 'Training'} · bis {clock.format(c.expires_at)}
+							</p>
+						</div>
+						{#if c.kind === 'athlete' ? c.athlete_id === data.user.id : isCoach}
+							<form method="POST" action="?/leave" use:enhance>
+								<input type="hidden" name="id" value={c.id} />
+								<button class="btn-secondary flex items-center gap-1.5 text-sm">
+									<Unplug class="size-4" /> Trennen
+								</button>
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+</div>

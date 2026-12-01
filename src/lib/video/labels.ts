@@ -1,9 +1,9 @@
 /** Beschriftungen und Dateinamen für Videos (Client und Server). */
-import { formatMs } from '#lib/runs.ts';
+import { formatMs, runResultLabel } from '#lib/runs.ts';
 
 export function runLabel(number: number | null, status: string | null, timeMs: number | null) {
 	if (number === null) return null;
-	const result = status === 'valid' ? formatMs(timeMs) : status === 'fall' ? 'Fall' : 'Fehlstart';
+	const result = runResultLabel(status, timeMs);
 	return `Run ${number} · ${result}`;
 }
 
@@ -42,13 +42,7 @@ export function videoFileName(v: {
 	const parts = [safe(v.athlete_name) || 'Video', v.event_date];
 	if (v.run_number !== null) {
 		parts.push(`Run-${v.run_number}`);
-		parts.push(
-			v.run_status === 'valid'
-				? formatMs(v.run_time_ms)
-				: v.run_status === 'fall'
-					? 'Fall'
-					: 'Fehlstart'
-		);
+		parts.push(runResultLabel(v.run_status, v.run_time_ms));
 	} else if (v.part_number != null && v.part_section) {
 		parts.push(`Part-${v.part_number}-${safe(v.part_section)}`);
 		if (v.part_time_ms != null) parts.push(formatMs(v.part_time_ms));

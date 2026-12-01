@@ -9,7 +9,7 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "wrangler types --include-main-module=false && vite build",
+		"build": "wrangler types --include-main-module=false && vite build && node scripts/add-cron.mjs",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "wrangler types --include-main-module=false --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -50,6 +50,7 @@
 		"@ffmpeg/ffmpeg": "^0.12.15",
 		"@ffmpeg/util": "^0.12.2",
 		"@mediabunny/aac-encoder": "1.65.2",
-		"mediabunny": "1.65.2"
+		"mediabunny": "1.65.2",
+		"uqr": "0.1.3"
 	}
 }

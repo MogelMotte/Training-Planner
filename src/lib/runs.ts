@@ -1,17 +1,20 @@
 /**
  * Runs: Status, Wandparts und Zeit-Formatierung (geteilt zwischen Client und Server).
  */
-export type RunStatus = 'valid' | 'fall' | 'false_start';
+export type RunStatus = 'valid' | 'fall' | 'false_start' | 'unfinished';
 export type WallPart = 'tomoa' | 'leiter' | 'mid' | 'oben' | 'abschlag';
 export type Lane = 'links' | 'rechts';
 
 export const RUN_STATUS: Record<RunStatus, { label: string; short: string }> = {
 	valid: { label: 'Gültig', short: 'Gültig' },
 	fall: { label: 'Fall', short: 'Fall' },
-	false_start: { label: 'Fehlstart', short: 'FS' }
+	false_start: { label: 'Fehlstart', short: 'FS' },
+	// Nur von der Kamera-Station: Zeitmessung lieferte kein Ergebnis (Abbruch, Zeitüberschreitung)
+	unfinished: { label: 'Ohne Ergebnis', short: 'o. E.' }
 };
 
-export const STATUS_KEYS = Object.keys(RUN_STATUS) as RunStatus[];
+/** Status zum Eintragen per Hand (ohne Ergebnis kommt nur von der Zeitmessung) */
+export const STATUS_KEYS: RunStatus[] = ['valid', 'fall', 'false_start'];
 
 /** Wandparts der Speedroute, von unten nach oben. */
 export const WALL_PARTS: Record<WallPart, string> = {
@@ -61,4 +64,10 @@ export const MAX_ASSIST_KG = 20;
 export function assistColor(kg: number) {
 	const f = Math.min(1, Math.max(0, (kg - MIN_ASSIST_KG) / (MAX_ASSIST_KG - MIN_ASSIST_KG)));
 	return `hsl(${Math.round(200 + f * 145)} 85% 55%)`;
+}
+
+/** Ergebnis kurz: Zeit bei gültigen Runs, sonst der Status („Fall“, „Fehlstart“, „Ohne Ergebnis“) */
+export function runResultLabel(status: string | null, timeMs: number | null) {
+	if (status === 'valid') return formatMs(timeMs);
+	return status && isRunStatus(status) ? RUN_STATUS[status].label : '–';
 }

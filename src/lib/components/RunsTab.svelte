@@ -65,7 +65,8 @@
 	const statusStyle: Record<RunStatus, string> = {
 		valid: 'bg-success text-white',
 		fall: 'bg-amber-500 text-black',
-		false_start: 'bg-danger text-white'
+		false_start: 'bg-danger text-white',
+		unfinished: 'bg-surface-2 text-text'
 	};
 
 	// --- Liste nach Athlet:in -------------------------------------------------------
@@ -463,7 +464,9 @@
 										<span
 											class="rounded-full px-2 py-0.5 text-xs font-bold {r.status === 'fall'
 												? 'bg-amber-500/20 text-amber-500'
-												: 'bg-danger/20 text-danger'}"
+												: r.status === 'false_start'
+													? 'bg-danger/20 text-danger'
+													: 'bg-surface-2 text-muted'}"
 										>
 											{RUN_STATUS[r.status].label}{r.fall_part
 												? ` · ${WALL_PARTS[r.fall_part as keyof typeof WALL_PARTS]}`

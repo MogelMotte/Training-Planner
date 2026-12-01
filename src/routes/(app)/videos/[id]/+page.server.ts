@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eventStyle } from '#lib/categories.ts';
-import { formatMs } from '#lib/runs.ts';
+import { runResultLabel } from '#lib/runs.ts';
 import { db, videos } from '#lib/server/env.ts';
 import { userMessage } from '#lib/server/errors.ts';
 import { field } from '#lib/server/form.ts';
@@ -33,7 +33,7 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		? (await listEventParts(database, v.event_id)).filter((p) => p.athlete_id === v.athlete_id)
 		: [];
 	const label = (r: (typeof runs)[number]) =>
-		`Run ${r.number} · ${r.status === 'valid' ? formatMs(r.time_ms) : r.status === 'fall' ? 'Fall' : 'Fehlstart'}`;
+		`Run ${r.number} · ${runResultLabel(r.status, r.time_ms)}`;
 	return {
 		video: {
 			id: v.id,

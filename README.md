@@ -83,6 +83,12 @@ Zeilen in der D1-Konsole entfernen, oder die Konten in Ruhe lassen und nicht wei
   mit einer deutschen Fehlermeldung abgelehnt.
 - Abspielen nur über `/api/videos/[id]/datei` nach Rechteprüfung (mit Vorspulen/Range-Requests).
 
+## Kamera-Station
+
+Automatische Rennaufnahme mit der ScStw-Zeitmessung (Bluetooth, nur lesend): Station unter
+`/camera-station`, Beitreten per QR-Code, Zuordnen unter `/videos/aufnahmen`. Details, Protokoll-
+Annahmen und Test-Anleitung mit echter Hardware: [`docs/kamera-station.md`](docs/kamera-station.md).
+
 ## Deployment
 
 Jeder Push auf den Branch `main` wird von Cloudflare automatisch gebaut und veröffentlicht

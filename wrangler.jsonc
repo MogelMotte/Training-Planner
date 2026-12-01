@@ -3,6 +3,7 @@
 	"name": "training-planner",
 	"compatibility_date": "2026-11-30",
 	"compatibility_flags": ["nodejs_als"],
+	// Der Build (scripts/add-cron.mjs) ergänzt hier den Cron-Einstieg
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"assets": {
 		"binding": "ASSETS",
@@ -10,6 +11,10 @@
 	},
 	"workers_dev": true,
 	"preview_urls": true,
+	// Stündlich aufräumen (Kamera-Station: abgelaufene Aufnahmen nach 7 Tagen)
+	"triggers": {
+		"crons": ["23 * * * *"]
+	},
 	"observability": {
 		"enabled": true
 	},

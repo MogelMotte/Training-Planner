@@ -76,7 +76,7 @@
 			<div class="flex flex-col gap-1">
 				<p class="font-semibold">Gut zu wissen</p>
 				<p class="text-muted">
-					Die Kamera filmt beide Bahnen in einem Video. Jede Aufnahme ist 7 Tage lang für alle
+					Die Kamera filmt beide Bahnen in einem Video. Jede Aufnahme ist 3 Tage lang für alle
 					sichtbar, die beim Start verbunden waren (und deren Coaches), bis die Bahnen zugeordnet
 					sind. Du bekommst nur Rennen, die nach dem Beitreten beginnen.
 				</p>

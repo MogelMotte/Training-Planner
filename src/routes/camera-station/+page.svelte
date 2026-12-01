@@ -285,12 +285,17 @@
 		stream?.getTracks().forEach((t) => t.stop());
 		stream = null;
 		try {
-			const video: MediaTrackConstraints = {
+			// 4:3 = ganzer Kamerasensor (mehr Bild); 16:9 schneidet oben/unten bzw. seitlich ab
+			const full = frame === 'voll';
+			const video = {
 				...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' }),
-				width: { ideal: 1920 },
+				width: { ideal: full ? 1440 : 1920 },
 				height: { ideal: 1080 },
-				frameRate: { ideal: 60, max: 60 }
-			};
+				aspectRatio: { ideal: full ? 4 / 3 : 16 / 9 },
+				frameRate: { ideal: 60, max: 60 },
+				// echtes Kamerabild statt vom Browser zugeschnitten/skaliert
+				resizeMode: { ideal: 'none' }
+			} as unknown as MediaTrackConstraints;
 			// Zoom ausdrücklich anfragen – sonst gibt Chrome ihn oft nicht frei
 			const s = await navigator.mediaDevices
 				.getUserMedia({ audio: false, video: { ...video, zoom: true } as MediaTrackConstraints })
@@ -337,6 +342,18 @@
 	// ---------------------------------------------------------------------------------------
 
 	const ZOOM_KEY = 'kamera-station-zoom';
+	const FRAME_KEY = 'kamera-station-format';
+	/** Bildausschnitt: ganzer Sensor (4:3, mehr Bild) oder Breitbild (16:9) */
+	let frame = $state<'voll' | 'breit'>('voll');
+	function setFrame(value: 'voll' | 'breit') {
+		frame = value;
+		try {
+			localStorage.setItem(FRAME_KEY, value);
+		} catch {
+			// egal
+		}
+		void startCamera(cameraId || undefined);
+	}
 	let zoomCaps = $state<{ min: number; max: number; step: number } | null>(null);
 	let zoom = $state(1);
 	let zoomVisibleUntil = $state(0);
@@ -636,6 +653,7 @@
 			let saved = '';
 			try {
 				saved = localStorage.getItem(CAMERA_KEY) ?? '';
+				if (localStorage.getItem(FRAME_KEY) === 'breit') frame = 'breit';
 				const stop = Number(localStorage.getItem(STOP_KEY));
 				if (stop >= 3 && stop <= MAX_STOP_S) stopAfterS = Math.round(stop);
 			} catch {
@@ -935,6 +953,28 @@
 							Zoom: von dieser Kamera im Browser nicht unterstützt
 						{/if}
 					</span>
+					<span class="mt-1 text-sm font-medium text-muted">Bildausschnitt</span>
+					<div class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+						{#each [{ key: 'voll', label: 'Ganzer Sensor (4:3)' }, { key: 'breit', label: 'Breit (16:9)' }] as f (f.key)}
+							<button
+								type="button"
+								class="rounded-lg py-1.5 text-xs font-semibold transition {frame === f.key
+									? 'bg-surface text-text shadow'
+									: 'text-muted'}"
+								disabled={recording}
+								onclick={() => setFrame(f.key as 'voll' | 'breit')}
+							>
+								{f.label}
+							</button>
+						{/each}
+					</div>
+					<span class="text-xs text-muted">
+						4:3 zeigt das komplette Kamerabild – am meisten von der Wand.
+						{#if stream}
+							Aktuell {videoMeta.width}×{videoMeta.height} · {cameras.length}
+							{cameras.length === 1 ? 'Kamera' : 'Kameras'} für den Browser verfügbar.
+						{/if}
+					</span>
 				</label>
 				<label class="flex flex-col gap-2 sm:col-span-2">
 					<span class="flex items-center justify-between text-sm font-medium text-muted">
@@ -1069,7 +1109,7 @@
 
 			<p class="flex items-start gap-2 px-1 text-xs text-muted">
 				<ShieldCheck class="mt-0.5 size-4 shrink-0" />
-				Aufgenommen wird nur, wenn jemand verbunden ist. Jedes Video zeigt beide Bahnen und ist 7 Tage
+				Aufgenommen wird nur, wenn jemand verbunden ist. Jedes Video zeigt beide Bahnen und ist 3 Tage
 				lang für die beim Start verbundenen Personen und ihre Coaches sichtbar.
 			</p>
 		</aside>

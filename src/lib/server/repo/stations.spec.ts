@@ -481,7 +481,7 @@ describe('Zuordnen (Claim)', () => {
 	});
 });
 
-describe('Ablauf nach 7 Tagen', () => {
+describe('Ablauf nach 3 Tagen', () => {
 	it('offene Bahnen nicht mehr zuordenbar, Aufräumen löscht nur ungenutzte Dateien', async () => {
 		const untouched = await record(station, T0 + 560_000);
 		const partial = await record(station, T0 + 570_000);

@@ -30,12 +30,16 @@
 	const width = () => el?.offsetWidth ?? 320;
 	const threshold = () => Math.min(140, width() * 0.33);
 
+	/** nach einem Wisch den folgenden Klick verschlucken (sonst startet z. B. das Video) */
+	let swallowClick = false;
+
 	function down(e: PointerEvent) {
-		if (e.pointerType === 'mouse' || leaving) return;
-		// nicht aus Bedienelementen heraus wischen (Video-Regler, Auswahl, Knöpfe)
-		if ((e.target as HTMLElement).closest('video, select, input, button, a')) return;
+		if (leaving || (e.pointerType === 'mouse' && e.button !== 0)) return;
+		// überall auf der Karte wischen – nur nicht aus Eingabefeldern/Auswahllisten heraus
+		if ((e.target as HTMLElement).closest('select, input, textarea')) return;
 		start = { x: e.clientX, y: e.clientY };
 		horizontal = null;
+		swallowClick = false;
 	}
 	function move(e: PointerEvent) {
 		if (!start) return;
@@ -50,6 +54,7 @@
 			}
 			el?.setPointerCapture(e.pointerId);
 			dragging = true;
+			swallowClick = true;
 		}
 		dx = mx;
 	}
@@ -92,7 +97,7 @@
 	{/if}
 	<div
 		bind:this={el}
-		class="relative touch-pan-y"
+		class="relative touch-pan-y select-none"
 		style="transform: translateX({dx}px); transition: {dragging
 			? 'none'
 			: 'transform 0.2s ease-out'}"
@@ -100,6 +105,14 @@
 		onpointermove={move}
 		onpointerup={up}
 		onpointercancel={up}
+		onclickcapture={(e) => {
+			if (swallowClick) {
+				e.preventDefault();
+				e.stopPropagation();
+				swallowClick = false;
+			}
+		}}
+		ondragstart={(e) => e.preventDefault()}
 		role="group"
 	>
 		{@render children()}

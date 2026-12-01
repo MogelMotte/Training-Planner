@@ -285,16 +285,18 @@
 		stream?.getTracks().forEach((t) => t.stop());
 		stream = null;
 		try {
-			const s = await navigator.mediaDevices.getUserMedia({
-				audio: false,
-				video: {
-					...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' }),
-					width: { ideal: 1920 },
-					height: { ideal: 1080 },
-					frameRate: { ideal: 60, max: 60 }
-				}
-			});
+			const video: MediaTrackConstraints = {
+				...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' }),
+				width: { ideal: 1920 },
+				height: { ideal: 1080 },
+				frameRate: { ideal: 60, max: 60 }
+			};
+			// Zoom ausdrücklich anfragen – sonst gibt Chrome ihn oft nicht frei
+			const s = await navigator.mediaDevices
+				.getUserMedia({ audio: false, video: { ...video, zoom: true } as MediaTrackConstraints })
+				.catch(() => navigator.mediaDevices.getUserMedia({ audio: false, video }));
 			const track = s.getVideoTracks()[0];
+			setupZoom(track);
 			const st = track.getSettings();
 			videoMeta = { width: st.width ?? 0, height: st.height ?? 0, fps: st.frameRate ?? 30 };
 			cameraId = st.deviceId ?? deviceId ?? '';
@@ -329,6 +331,78 @@
 	$effect(() => {
 		if (previewEl && previewEl.srcObject !== stream) previewEl.srcObject = stream;
 	});
+
+	// ---------------------------------------------------------------------------------------
+	// Zoom mit zwei Fingern (bzw. Mausrad am PC) – so weit, wie die Kamera es erlaubt
+	// ---------------------------------------------------------------------------------------
+
+	const ZOOM_KEY = 'kamera-station-zoom';
+	let zoomCaps = $state<{ min: number; max: number; step: number } | null>(null);
+	let zoom = $state(1);
+	let zoomVisibleUntil = $state(0);
+	let pinch: { dist: number; zoom: number } | null = null;
+	let zoomPending: number | null = null;
+
+	function setupZoom(track: MediaStreamTrack) {
+		const c = (track.getCapabilities?.() ?? {}) as {
+			zoom?: { min?: number; max?: number; step?: number };
+		};
+		const z = c.zoom;
+		zoomCaps =
+			z && typeof z.min === 'number' && typeof z.max === 'number' && z.max > z.min
+				? { min: z.min, max: z.max, step: z.step || 0.1 }
+				: null;
+		const current = (track.getSettings() as { zoom?: number }).zoom;
+		zoom = current ?? 1;
+		if (!zoomCaps) return;
+		let saved = NaN;
+		try {
+			saved = Number(localStorage.getItem(ZOOM_KEY));
+		} catch {
+			// egal
+		}
+		if (saved > 0) setZoom(saved);
+	}
+
+	/** Zoom setzen (gedrosselt auf ein Bild pro Frame) */
+	function setZoom(value: number) {
+		if (!zoomCaps) return;
+		const { min, max, step } = zoomCaps;
+		zoom = Math.min(max, Math.max(min, Math.round(value / step) * step));
+		zoomVisibleUntil = Date.now() + 1500;
+		if (zoomPending !== null) return;
+		zoomPending = requestAnimationFrame(() => {
+			zoomPending = null;
+			const track = stream?.getVideoTracks()[0];
+			void track
+				?.applyConstraints({ advanced: [{ zoom } as MediaTrackConstraintSet] })
+				.catch(() => {});
+			try {
+				localStorage.setItem(ZOOM_KEY, String(zoom));
+			} catch {
+				// egal
+			}
+		});
+	}
+
+	const fingerDist = (t: TouchList) =>
+		Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+	function onTouchStart(e: TouchEvent) {
+		if (e.touches.length === 2) pinch = { dist: fingerDist(e.touches), zoom };
+	}
+	function onTouchMove(e: TouchEvent) {
+		if (!pinch || e.touches.length !== 2) return;
+		setZoom(pinch.zoom * (fingerDist(e.touches) / pinch.dist));
+	}
+	function onTouchEnd(e: TouchEvent) {
+		if (e.touches.length < 2) pinch = null;
+	}
+	function onWheel(e: WheelEvent) {
+		if (!zoomCaps) return;
+		e.preventDefault();
+		setZoom(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+	}
+	const fmtZoom = (z: number) => `${(Math.round(z * 10) / 10).toFixed(1).replace('.', ',')}×`;
 
 	/** Aufnahme von Hand beenden (z. B. Sturz, den die Zeitmessung nicht meldet) */
 	function stopNow() {
@@ -720,7 +794,14 @@
 					: armed
 						? 'ring-2 ring-success'
 						: ''}"
-				style="aspect-ratio: {aspect}; max-width: calc(80dvh * {aspect})"
+				style="aspect-ratio: {aspect}; max-width: calc(80dvh * {aspect}); touch-action: pan-y"
+				role="application"
+				aria-label="Kamera-Vorschau (mit zwei Fingern zoomen)"
+				ontouchstart={onTouchStart}
+				ontouchmove={onTouchMove}
+				ontouchend={onTouchEnd}
+				ontouchcancel={onTouchEnd}
+				onwheel={onWheel}
 			>
 				<video
 					bind:this={previewEl}
@@ -731,6 +812,17 @@
 					muted
 					playsinline
 				></video>
+				<!-- Zoomstufe: beim Zoomen groß, sonst klein, wenn nicht 1× -->
+				{#if zoomCaps && (now < zoomVisibleUntil || Math.abs(zoom - 1) > 0.05)}
+					<span
+						class="pointer-events-none absolute top-3 right-3 rounded-full bg-black/60 px-3 py-1 font-bold text-white transition-all {now <
+						zoomVisibleUntil
+							? 'text-xl'
+							: 'text-xs'}"
+					>
+						{fmtZoom(zoom)}
+					</span>
+				{/if}
 				{#if recording}
 					<button
 						class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-red-600 px-6 py-3 text-lg font-black text-white shadow-xl"
@@ -836,6 +928,13 @@
 							<option value="">Standard-Kamera</option>
 						{/each}
 					</select>
+					<span class="text-xs text-muted">
+						{#if zoomCaps}
+							Zoomen: mit zwei Fingern im Bild ({fmtZoom(zoomCaps.min)} – {fmtZoom(zoomCaps.max)})
+						{:else if stream}
+							Zoom: von dieser Kamera im Browser nicht unterstützt
+						{/if}
+					</span>
 				</label>
 				<label class="flex flex-col gap-2 sm:col-span-2">
 					<span class="flex items-center justify-between text-sm font-medium text-muted">

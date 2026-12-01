@@ -26,7 +26,8 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
    - Ende 1 s, nachdem alle Bahnen im Ziel sind.
    - Sofortiges Ende bei Abbruch und bei einem Fehlstart ohne weiterkletternde Bahn.
    - Automatischer Stopp nach einer einstellbaren Kletterzeit (Schieberegler an der Station,
-     3–40 s, Standard 40 s), z. B. wenn ein Sturz nicht gemeldet wird.
+     3–40 s, Standard 40 s). Wer dann noch klettert, wird als **Sturz** gewertet, denn die
+     Zeitmessung bekommt Stürze nicht immer mit.
    - Jederzeit von Hand stoppbar („Aufnahme stoppen“), dann „Ohne Ergebnis“ auf offenen Bahnen.
    - Sehr kurze Aufnahmen (< 2 s) ganz ohne Messwerte werden nicht gespeichert.
    - Ein neues Rennen schließt das vorherige ab.
@@ -119,11 +120,15 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
   sonst Name + Geräte-ID. Damit verhindert der Server, dass zwei Stationen gleichzeitig dieselbe
   Zeitmessung aufnehmen.
 
-## Kamera-Auswahl
+## Kamera-Auswahl und Zoom
 
-Die Kamera wählt man in einer Liste mit den Namen, die das Gerät selbst liefert (z. B.
-„Rückseitige Ultraweitwinkelkamera“, „Rückseitige Telefotokamera“). Die Wahl wird gemerkt.
-Aufgenommen wird in Full HD (1920×1080, bis 60 FPS, falls die Kamera das kann).
+- Die Kamera wählt man in einer Liste mit den Namen, die das Gerät liefert.
+- **Zoomen:** mit zwei Fingern im Vorschaubild (am PC mit dem Mausrad). Der Bereich kommt von der
+  Kamera selbst, z. B. 0,7× bis 8×.
+- **Weitwinkel:** Wie weit man herauszoomen kann, entscheidet das Handy bzw. der Browser. Meldet die
+  Kamera als kleinsten Wert 1×, gibt der Browser keinen Weitwinkel frei.
+- Die Zoomstufe wird gemerkt.
+- Aufgenommen wird in Full HD (1920×1080, bis 60 FPS, falls die Kamera das kann).
 
 ## Sicherheit und Datenschutz
 

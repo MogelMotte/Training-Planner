@@ -24,7 +24,13 @@ async function call<T>(url: string, init: RequestInit): Promise<T> {
 
 export async function uploadVideo(
 	video: PreparedVideo,
-	meta: { eventId: string; athleteId: string; runId: string | null },
+	meta: {
+		eventId: string;
+		athleteId: string;
+		runId: string | null;
+		partId?: string | null;
+		partSection?: string | null;
+	},
 	onProgress: (p: number) => void,
 	signal: AbortSignal
 ): Promise<string> {

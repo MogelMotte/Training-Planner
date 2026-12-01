@@ -7,8 +7,16 @@
 	import VideoCard from '#lib/components/VideoCard.svelte';
 	import { labelFullDate, labelShortDate } from '#lib/dates.ts';
 	import VideoSortBar from '#lib/components/VideoSortBar.svelte';
-	import { groupByAthlete, groupByTraining, sortByTime, type VideoSort } from '#lib/video/group.ts';
-	import { runInfo } from '#lib/video/labels.ts';
+	import {
+		filterByKind,
+		groupByAthlete,
+		groupByTraining,
+		sortByTime,
+		type VideoKind,
+		type VideoSort
+	} from '#lib/video/group.ts';
+	import { partInfo, runInfo } from '#lib/video/labels.ts';
+	import VideoKindFilter from '#lib/components/VideoKindFilter.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -22,11 +30,14 @@
 		void goto(`/videos${qs ? `?${qs}` : ''}`, { reset: false });
 	}
 	const active = $derived(!!(data.filters.athleteId || data.filters.from || data.filters.to));
-	const byTraining = $derived(groupByTraining(data.videos));
-	const byAthlete = $derived(groupByAthlete(data.videos));
+	let kind = $state<VideoKind>('alle');
+	let section = $state<string | null>(null);
+	const shown = $derived(filterByKind(data.videos, kind, section));
+	const byTraining = $derived(groupByTraining(shown));
+	const byAthlete = $derived(groupByAthlete(shown));
 	let sort = $state<VideoSort>('gruppiert');
 	let targetMs = $state<number | null>(null);
-	const sorted = $derived(sort === 'gruppiert' ? [] : sortByTime(data.videos, sort, targetMs));
+	const sorted = $derived(sort === 'gruppiert' ? [] : sortByTime(shown, sort, targetMs));
 </script>
 
 <svelte:head><title>Videos · Speed Planner</title></svelte:head>
@@ -102,6 +113,7 @@
 	</div>
 
 	{#if data.videos.length}
+		<VideoKindFilter bind:kind bind:section />
 		<VideoSortBar bind:sort bind:targetMs groupedLabel="Nach Gruppierung" />
 	{/if}
 
@@ -113,6 +125,8 @@
 				? 'Für diese Filter gibt es keine Videos.'
 				: 'Lade Videos in einer Trainingseinheit im Reiter „Videos“ hoch.'}
 		/>
+	{:else if !shown.length}
+		<p class="card p-6 text-center text-sm text-muted">Keine Videos für diesen Filter.</p>
 	{:else if sort !== 'gruppiert'}
 		<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 			{#each sorted as v (v.id)}
@@ -123,6 +137,7 @@
 					title={v.athlete_name}
 					meta="{labelShortDate(v.event_date)} · {v.event_label}"
 					run={runInfo(v)}
+					part={partInfo(v)}
 					highlight={v.is_mine}
 				/>
 			{/each}
@@ -148,6 +163,7 @@
 							durationMs={v.duration_ms}
 							title={v.athlete_name}
 							run={runInfo(v)}
+							part={partInfo(v)}
 							highlight={v.is_mine}
 						/>
 					{/each}
@@ -172,6 +188,7 @@
 							title={labelShortDate(v.event_date)}
 							meta={v.event_label}
 							run={runInfo(v)}
+							part={partInfo(v)}
 						/>
 					{/each}
 				</div>

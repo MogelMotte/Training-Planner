@@ -14,6 +14,7 @@
 	import VideoImmersive from '#lib/components/VideoImmersive.svelte';
 	import { labelShortDate } from '#lib/dates.ts';
 	import { assistColor, formatMs } from '#lib/runs.ts';
+	import { isSection, SECTION_KEYS, SECTIONS } from '#lib/parts.ts';
 	import { formatBytes, formatDuration } from '#lib/video/limits.ts';
 	import type { PageProps } from './$types';
 
@@ -76,7 +77,21 @@
 <svelte:head><title>Video · {v.athlete} · Speed Planner</title></svelte:head>
 
 {#snippet result()}
-	{#if v.run}
+	{#if v.part}
+		{@const sec = isSection(v.part.section) ? SECTIONS[v.part.section] : null}
+		<div class="flex items-center gap-3">
+			<span
+				class="rounded-full px-2.5 py-1 text-xs font-bold text-white"
+				style="background-color: {sec?.color ?? '#64748b'}"
+			>
+				Part {v.part.number} · {sec?.label ?? v.part.section}
+			</span>
+			{#if v.part.timeMs !== null}
+				<span class="time text-3xl font-extrabold">{formatMs(v.part.timeMs)}</span>
+			{/if}
+			<span class="ml-auto text-sm text-muted">{v.athlete.split('#')[0]}</span>
+		</div>
+	{:else if v.run}
 		<div class="flex items-center gap-3">
 			<span class="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-bold text-muted">
 				Run {v.run.number}
@@ -144,15 +159,29 @@
 
 	{#if data.canManage}
 		<section class="flex flex-col gap-3 card p-4">
-			{#if data.runs.length}
+			{#if data.runs.length || data.isWall}
 				<form method="POST" action="?/link" use:enhance class="flex flex-col gap-2">
 					<label class="label mb-0 flex items-center gap-1.5" for="runId-{v.id}">
-						<Link2 class="size-4" /> Verknüpfter Run
+						<Link2 class="size-4" /> Gehört zu
 					</label>
 					<div class="flex gap-2">
-						<select class="input flex-1" id="runId-{v.id}" name="runId" value={v.run_id ?? ''}>
-							<option value="">Kein Run</option>
-							{#each data.runs as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
+						<select class="input min-w-0 flex-1" id="runId-{v.id}" name="link" value={v.link}>
+							<option value="">Nichts (ohne Verknüpfung)</option>
+							{#if data.runs.length}
+								<optgroup label="Runs">
+									{#each data.runs as r (r.id)}<option value="run:{r.id}">{r.label}</option>{/each}
+								</optgroup>
+							{/if}
+							{#if data.isWall}
+								<optgroup label="Parts">
+									{#each data.parts as p (p.id)}<option value="part:{p.id}">
+											{p.label}
+										</option>{/each}
+									{#each SECTION_KEYS as key (key)}
+										<option value="neu:{key}">Neuer Part · {SECTIONS[key].label}</option>
+									{/each}
+								</optgroup>
+							{/if}
 						</select>
 						<button class="btn-secondary">Speichern</button>
 					</div>

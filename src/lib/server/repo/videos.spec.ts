@@ -6,12 +6,15 @@ import { createTraining } from './events.ts';
 import { addRun, listEventRuns } from './runs.ts';
 import { createGroup, listIncomingRequests, respondToRequest, sendAthleteRequest } from './team.ts';
 import type { User } from './users.ts';
+import { addPart, deletePart, listEventParts, updatePart } from './parts.ts';
 import {
+	cancelUpload,
 	completeUpload,
 	deleteVideo,
 	getVideo,
 	initUpload,
 	linkRun,
+	linkVideo,
 	listEventVideos,
 	listVisibleVideos,
 	uploadPart,
@@ -156,5 +159,72 @@ describe('Video-Upload', () => {
 		await expect(deleteVideo(t.db, t.bucket, other, id)).rejects.toThrow(UserError);
 		await deleteVideo(t.db, t.bucket, mia, id);
 		expect(await getVideo(t.db, id)).toBeNull();
+	});
+});
+
+describe('Parts', () => {
+	it('eintragen nach denselben Regeln wie Runs', async () => {
+		const id = await addPart(t.db, mia, eventId, {
+			athleteId: mia.id,
+			section: 'start',
+			timeMs: 1850,
+			note: ''
+		});
+		await expect(
+			addPart(t.db, mia, eventId, { athleteId: leo.id, section: 'start', timeMs: null, note: '' })
+		).rejects.toThrow(UserError);
+		await expect(
+			addPart(t.db, other, eventId, { athleteId: mia.id, section: 'oben', timeMs: null, note: '' })
+		).rejects.toThrow(UserError);
+		await expect(
+			addPart(t.db, mia, eventId, { athleteId: mia.id, section: 'unten', timeMs: null, note: '' })
+		).rejects.toThrow(/Bereich/);
+		await updatePart(t.db, coach, id, { section: 'mitte', timeMs: 2100, note: 'sauber' });
+		const [p] = (await listEventParts(t.db, eventId)).filter((x) => x.id === id);
+		expect(p).toMatchObject({ section: 'mitte', time_ms: 2100, note: 'sauber', number: 1 });
+		// Parts tauchen nicht bei den Runs auf
+		expect((await listEventRuns(t.db, eventId)).some((r) => r.id === id)).toBe(false);
+		await deletePart(t.db, mia, id);
+		expect(await listEventParts(t.db, eventId)).toHaveLength(0);
+	});
+
+	it('Video-Upload als Part legt den Part an, Abbruch räumt ihn wieder weg', async () => {
+		const bytes = fixture('ok-720p60.mp4');
+		const id = await uploadWhole(mia, bytes, { partSection: 'oben' });
+		await completeUpload(t.db, t.bucket, mia, id);
+		const v = (await getVideo(t.db, id))!;
+		expect(v).toMatchObject({ part_section: 'oben', part_number: 1, run_id: null });
+		await expect(
+			initUpload(t.db, t.bucket, mia, init(bytes, { partSection: 'oben', runId: 'x' }))
+		).rejects.toThrow(/entweder/);
+
+		const { id: aborted } = await initUpload(
+			t.db,
+			t.bucket,
+			mia,
+			init(bytes, { partSection: 'start' })
+		);
+		expect(await listEventParts(t.db, eventId)).toHaveLength(2);
+		await cancelUpload(t.db, t.bucket, mia, aborted);
+		expect((await listEventParts(t.db, eventId)).map((p) => p.section)).toEqual(['oben']);
+
+		// Verknüpfung umstellen: neuer Part „Start“, dann auf einen Run, dann ohne
+		await linkVideo(t.db, mia, id, 'neu:start');
+		expect((await getVideo(t.db, id))?.part_section).toBe('start');
+		await addRun(t.db, mia, eventId, {
+			athleteId: mia.id,
+			status: 'valid',
+			timeMs: 6000,
+			reactionMs: null,
+			fallPart: '',
+			lane: '',
+			note: ''
+		});
+		const run = (await listEventRuns(t.db, eventId)).find((r) => r.athlete_id === mia.id)!;
+		await linkVideo(t.db, mia, id, `run:${run.id}`);
+		expect(await getVideo(t.db, id)).toMatchObject({ run_id: run.id, part_id: null });
+		await linkVideo(t.db, mia, id, '');
+		expect(await getVideo(t.db, id)).toMatchObject({ run_id: null, part_id: null });
+		await expect(linkVideo(t.db, leo, id, 'neu:start')).rejects.toThrow(UserError);
 	});
 });

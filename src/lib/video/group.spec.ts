@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { groupByAthlete, groupByTraining, sortByTime, type ListedVideo } from './group.ts';
+import {
+	filterByKind,
+	groupByAthlete,
+	groupByTraining,
+	sortByTime,
+	type ListedVideo
+} from './group.ts';
 
 const v = (
 	id: string,
@@ -64,5 +70,19 @@ describe('Videos nach Zeit sortieren', () => {
 				.map((v) => v.id)
 				.slice(0, 3)
 		).toEqual(['e', 'c', 'a']);
+	});
+});
+
+describe('filterByKind', () => {
+	const vids = [
+		{ id: 'r', part_id: null, part_section: null },
+		{ id: 's', part_id: 'p1', part_section: 'start' },
+		{ id: 'o', part_id: 'p2', part_section: 'oben' }
+	];
+	it('trennt Runs und Parts', () => {
+		expect(filterByKind(vids, 'alle').map((v) => v.id)).toEqual(['r', 's', 'o']);
+		expect(filterByKind(vids, 'runs').map((v) => v.id)).toEqual(['r']);
+		expect(filterByKind(vids, 'parts').map((v) => v.id)).toEqual(['s', 'o']);
+		expect(filterByKind(vids, 'parts', 'oben').map((v) => v.id)).toEqual(['o']);
 	});
 });

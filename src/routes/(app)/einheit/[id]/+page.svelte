@@ -16,14 +16,22 @@
 	import RunsTab from '#lib/components/RunsTab.svelte';
 	import VideoCard from '#lib/components/VideoCard.svelte';
 	import VideoSortBar from '#lib/components/VideoSortBar.svelte';
-	import { groupByAthlete, sortByTime, type VideoSort } from '#lib/video/group.ts';
+	import {
+		filterByKind,
+		groupByAthlete,
+		sortByTime,
+		type VideoKind,
+		type VideoSort
+	} from '#lib/video/group.ts';
+	import PartsTab from '#lib/components/PartsTab.svelte';
+	import VideoKindFilter from '#lib/components/VideoKindFilter.svelte';
 	import VideoUploader from '#lib/components/VideoUploader.svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import { eventTime } from '#lib/calendar.ts';
 	import { eventStyle } from '#lib/categories.ts';
 	import { labelFullDate, labelShortDate } from '#lib/dates.ts';
 	import { formatRest } from '#lib/training.ts';
-	import { runInfo } from '#lib/video/labels.ts';
+	import { partInfo, runInfo } from '#lib/video/labels.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -37,7 +45,12 @@
 
 	const tabs = $derived([
 		{ key: 'plan', label: 'Plan' },
-		...(ev.category === 'wand' ? [{ key: 'runs', label: 'Runs' }] : []),
+		...(ev.category === 'wand'
+			? [
+					{ key: 'runs', label: 'Runs' },
+					{ key: 'parts', label: 'Parts' }
+				]
+			: []),
 		{ key: 'videos', label: 'Videos' }
 	]);
 	const tab = $derived(
@@ -48,6 +61,10 @@
 
 	let videoSort = $state<VideoSort>('gruppiert');
 	let videoTarget = $state<number | null>(null);
+	let videoKind = $state<VideoKind>('alle');
+	let videoSection = $state<string | null>(null);
+	const shownVideos = $derived(filterByKind(data.videos, videoKind, videoSection));
+	const hasParts = $derived(data.videos.some((v) => v.part_id));
 
 	const confirmDelete = (e: SubmitEvent) => {
 		if (!confirm('Diesen Eintrag wirklich löschen?')) e.preventDefault();
@@ -229,18 +246,38 @@
 					data.videos.filter((v) => v.run_id).map((v) => [v.run_id, v.id])
 				)}
 			/>
+		{:else if tab === 'parts'}
+			<PartsTab
+				parts={data.parts}
+				writable={data.writable}
+				{form}
+				videoByPart={Object.fromEntries(
+					data.videos.filter((v) => v.part_id).map((v) => [v.part_id, v.id])
+				)}
+			/>
 		{:else}
 			{#if data.videoUploaders.length}
-				<VideoUploader eventId={ev.id} athletes={data.videoUploaders} runs={data.runs} />
+				<VideoUploader
+					eventId={ev.id}
+					athletes={data.videoUploaders}
+					runs={data.runs}
+					parts={data.parts}
+					isWall={ev.category === 'wand'}
+				/>
 			{/if}
 			{#if data.videos.length}
+				{#if hasParts || ev.category === 'wand'}
+					<VideoKindFilter bind:kind={videoKind} bind:section={videoSection} />
+				{/if}
 				<VideoSortBar
 					bind:sort={videoSort}
 					bind:targetMs={videoTarget}
 					groupedLabel="Nach Athlet:in"
 				/>
-				{#if videoSort === 'gruppiert'}
-					{#each groupByAthlete(data.videos) as g (g.key)}
+				{#if !shownVideos.length}
+					<p class="card p-6 text-center text-sm text-muted">Keine Videos für diesen Filter.</p>
+				{:else if videoSort === 'gruppiert'}
+					{#each groupByAthlete(shownVideos) as g (g.key)}
 						<section class="flex flex-col gap-2">
 							<h2 class="flex items-baseline justify-between font-bold">
 								{g.label}<span class="text-xs font-normal text-muted">{g.videos.length}</span>
@@ -253,6 +290,7 @@
 										durationMs={v.duration_ms}
 										title={v.athlete_name}
 										run={runInfo(v)}
+										part={partInfo(v)}
 									/>
 								{/each}
 							</div>
@@ -260,13 +298,14 @@
 					{/each}
 				{:else}
 					<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-						{#each sortByTime(data.videos, videoSort, videoTarget) as v (v.id)}
+						{#each sortByTime(shownVideos, videoSort, videoTarget) as v (v.id)}
 							<VideoCard
 								id={v.id}
 								hasThumb={v.has_thumb}
 								durationMs={v.duration_ms}
 								title={v.athlete_name}
 								run={runInfo(v)}
+								part={partInfo(v)}
 							/>
 						{/each}
 					</div>

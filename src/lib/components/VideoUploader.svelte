@@ -5,13 +5,16 @@
 	import { formatMs } from '#lib/runs.ts';
 	import { formatBytes, MAX_VIDEO_BYTES } from '#lib/video/limits.ts';
 	import type { Trim } from '#lib/video/process.ts';
+	import { SECTION_KEYS, SECTIONS, type Section } from '#lib/parts.ts';
 	import FormError from './FormError.svelte';
 	import VideoTrimmer from './VideoTrimmer.svelte';
 
 	let {
 		eventId,
 		athletes,
-		runs
+		runs,
+		parts = [],
+		isWall = false
 	}: {
 		eventId: string;
 		athletes: { id: string; name: string; tag: string }[];
@@ -22,6 +25,15 @@
 			time_ms: number | null;
 			status: string;
 		}[];
+		parts?: {
+			id: string;
+			athlete_id: string;
+			number: number;
+			section: string;
+			time_ms: number | null;
+		}[];
+		/** Nur bei Wand-Einheiten gibt es Parts */
+		isWall?: boolean;
 	} = $props();
 
 	type Phase =
@@ -30,6 +42,10 @@
 	// svelte-ignore state_referenced_locally
 	let athleteId = $state(athletes[0]?.id ?? '');
 	let runId = $state('');
+	// Run oder Part? Bei Part: Bereich und optional ein schon eingetragener Part
+	let kind = $state<'run' | 'part'>('run');
+	let section = $state<Section>('start');
+	let partId = $state('');
 	let phase = $state<Phase>('idle');
 	let progress = $state(0);
 	let error = $state('');
@@ -39,6 +55,9 @@
 
 	const busy = $derived(!['idle', 'done', 'error'].includes(phase));
 	const athleteRuns = $derived(runs.filter((r) => r.athlete_id === athleteId));
+	const athleteParts = $derived(
+		parts.filter((p) => p.athlete_id === athleteId && p.section === section)
+	);
 
 	const label = $derived(
 		{
@@ -97,7 +116,9 @@
 			progress = 0;
 			await uploadVideo(
 				prepared,
-				{ eventId, athleteId, runId: runId || null },
+				kind === 'part'
+					? { eventId, athleteId, runId: null, partId: partId || null, partSection: section }
+					: { eventId, athleteId, runId: runId || null },
 				(p) => {
 					progress = p;
 					if (p >= 1) phase = 'check';
@@ -106,6 +127,7 @@
 			);
 			phase = 'done';
 			runId = '';
+			partId = '';
 			await invalidateAll();
 		} catch (err) {
 			if (signal.aborted) {
@@ -145,6 +167,7 @@
 					onclick={() => {
 						athleteId = a.id;
 						runId = '';
+						partId = '';
 					}}
 				>
 					{a.name}
@@ -155,7 +178,66 @@
 		<p class="text-sm text-muted">Für {athletes[0].name}#{athletes[0].tag}</p>
 	{/if}
 
-	{#if athleteRuns.length}
+	{#if isWall}
+		<div
+			class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1"
+			role="radiogroup"
+			aria-label="Art"
+		>
+			{#each [{ key: 'run', label: 'Ganzer Run' }, { key: 'part', label: 'Part' }] as k (k.key)}
+				<button
+					type="button"
+					role="radio"
+					aria-checked={kind === k.key}
+					disabled={busy}
+					class="rounded-lg py-2 text-sm font-semibold transition {kind === k.key
+						? 'bg-surface text-text shadow'
+						: 'text-muted'}"
+					onclick={() => (kind = k.key as 'run' | 'part')}
+				>
+					{k.label}
+				</button>
+			{/each}
+		</div>
+	{/if}
+
+	{#if kind === 'part'}
+		<div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Bereich">
+			{#each SECTION_KEYS as key (key)}
+				{@const sec = SECTIONS[key]}
+				<button
+					type="button"
+					role="radio"
+					aria-checked={section === key}
+					disabled={busy}
+					class="min-h-11 rounded-xl border-2 text-sm font-bold transition {section === key
+						? 'text-white'
+						: 'border-transparent bg-surface-2 text-muted'}"
+					style={section === key
+						? `background-color: ${sec.color}; border-color: ${sec.color}`
+						: ''}
+					onclick={() => {
+						section = key;
+						partId = '';
+					}}
+				>
+					{sec.label}
+				</button>
+			{/each}
+		</div>
+		{#if athleteParts.length}
+			<select class="input" aria-label="Mit Part verknüpfen" bind:value={partId} disabled={busy}>
+				<option value="">Neuer Part ({SECTIONS[section].label})</option>
+				{#each athleteParts as p (p.id)}
+					<option value={p.id}>
+						Part {p.number} · {SECTIONS[section].label}{p.time_ms !== null
+							? ` · ${formatMs(p.time_ms)}`
+							: ''}
+					</option>
+				{/each}
+			</select>
+		{/if}
+	{:else if athleteRuns.length}
 		<select class="input" aria-label="Mit Run verknüpfen" bind:value={runId} disabled={busy}>
 			<option value="">Ohne Run-Verknüpfung</option>
 			{#each athleteRuns as r (r.id)}

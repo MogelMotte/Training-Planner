@@ -18,6 +18,7 @@ import {
 	listEventRuns,
 	updateRun
 } from '#lib/server/repo/runs.ts';
+import { addPart, deletePart, listEventParts, updatePart } from '#lib/server/repo/parts.ts';
 import { findUserById } from '#lib/server/repo/users.ts';
 import { canUploadVideoFor, listEventVideos } from '#lib/server/repo/videos.ts';
 import { field } from '#lib/server/form.ts';
@@ -43,7 +44,9 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 
 	// Runs (nur Wand): alle Runs der Einheit + für wen ich eintragen darf
 	const isWall = ev.category === 'wand';
-	const runs = isWall ? await listEventRuns(database, ev.id) : [];
+	const [runs, parts] = isWall
+		? await Promise.all([listEventRuns(database, ev.id), listEventParts(database, ev.id)])
+		: [[], []];
 	const candidates = [
 		...athletes.map((a) => ({ id: a.id, name: a.name, tag: a.tag })),
 		...(user.role === 'athlete' && !athletes.some((a) => a.id === user.id)
@@ -85,11 +88,16 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 			v.run_time_ms,
 			v.run_reaction_ms,
 			v.run_assist_kg
-		)
+		),
+		part_id: v.part_id,
+		part_number: v.part_number,
+		part_section: v.part_section,
+		part_time_ms: v.part_time_ms
 	}));
 
 	return {
 		runs,
+		parts,
 		writable,
 		videos: videoList,
 		videoUploaders,
@@ -132,6 +140,15 @@ function runInput(form: FormData) {
 	};
 }
 
+function partInput(form: FormData) {
+	return {
+		athleteId: field(form, 'athleteId'),
+		section: field(form, 'section'),
+		timeMs: parseSeconds(field(form, 'time')),
+		note: field(form, 'note')
+	};
+}
+
 async function runAction(
 	action: string,
 	fn: () => Promise<unknown>,
@@ -161,6 +178,30 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const runId = field(form, 'runId');
 		return runAction('updateRun', () => updateRun(db(), user, runId, runInput(form)), { runId });
+	},
+
+	addPart: async ({ request, locals, params }) => {
+		const user = requireUser(locals);
+		const form = await request.formData();
+		const input = partInput(form);
+		return runAction('addPart', () => addPart(db(), user, params.id, input), {
+			athleteId: input.athleteId
+		});
+	},
+
+	updatePart: async ({ request, locals }) => {
+		const user = requireUser(locals);
+		const form = await request.formData();
+		const partId = field(form, 'partId');
+		return runAction('updatePart', () => updatePart(db(), user, partId, partInput(form)), {
+			partId
+		});
+	},
+
+	deletePart: async ({ request, locals }) => {
+		const user = requireUser(locals);
+		const partId = field(await request.formData(), 'partId');
+		return runAction('deletePart', () => deletePart(db(), user, partId), { partId });
 	},
 
 	deleteRun: async ({ request, locals }) => {

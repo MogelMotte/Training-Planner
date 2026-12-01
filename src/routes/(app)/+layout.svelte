@@ -11,10 +11,14 @@
 			? [...navItems, { href: '/team', label: 'Team', icon: Users }]
 			: [...navItems]
 	);
-	const badgeFor = (href: string) => (href === '/profil' ? data.badge : 0);
+	const badgeFor = (href: string) =>
+		href === '/profil' ? data.badge : href === '/auto-record' ? data.recordings : 0;
 
 	const isActive = (href: string) =>
-		page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+		page.url.pathname === href ||
+		page.url.pathname.startsWith(href + '/') ||
+		// Beitreten an der Kamera-Station gehört zu Auto-Record
+		(href === '/auto-record' && page.url.pathname.startsWith('/station/'));
 </script>
 
 <div class="flex min-h-dvh">
@@ -62,13 +66,13 @@
 	class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-safe backdrop-blur md:hidden"
 	aria-label="Hauptnavigation"
 >
-	<ul class="grid grid-cols-5">
+	<ul class="grid grid-cols-6">
 		{#each navItems as item (item.href)}
 			{@const Icon = item.icon}
 			<li>
 				<a
 					href={item.href}
-					class="flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition {isActive(
+					class="flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-medium whitespace-nowrap transition {isActive(
 						item.href
 					)
 						? 'text-accent'

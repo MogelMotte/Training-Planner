@@ -11,6 +11,18 @@ import { db } from '#lib/server/env.ts';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export const handle: Handle = async ({ event, resolve }) => {
+	// Kaputte Links reparieren, z. B. „/login%3Fweiter=…“ (kodiertes „?“ aus Lesezeichen/Verlauf)
+	if (/%3F/i.test(event.url.pathname) && SAFE_METHODS.has(event.request.method)) {
+		let fixed = '';
+		try {
+			fixed = decodeURIComponent(event.url.pathname);
+		} catch {
+			// ungültige Kodierung – normal weiter (404)
+		}
+		if (fixed.startsWith('/') && !fixed.startsWith('//'))
+			return new Response(null, { status: 308, headers: { location: fixed + event.url.search } });
+	}
+
 	// Schutz vor Cross-Site-Anfragen auf die JSON-API (Formulare prüft SvelteKit selbst)
 	if (event.url.pathname.startsWith('/api/') && !SAFE_METHODS.has(event.request.method)) {
 		const origin = event.request.headers.get('origin');

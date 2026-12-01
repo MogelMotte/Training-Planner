@@ -15,7 +15,10 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// Neue Version nach einem Deploy erkennen: nächster Seitenwechsel lädt dann komplett neu
+			// (statt alte, nicht mehr vorhandene App-Dateien nachzuladen)
+			version: { pollInterval: 60_000 }
 		})
 	],
 	test: {

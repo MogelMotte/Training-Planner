@@ -50,6 +50,7 @@
 		"@ffmpeg/ffmpeg": "^0.12.15",
 		"@ffmpeg/util": "^0.12.2",
 		"@mediabunny/aac-encoder": "1.65.2",
+		"jsqr": "1.4.0",
 		"mediabunny": "1.65.2",
 		"uqr": "0.1.3"
 	}

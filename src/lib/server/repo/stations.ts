@@ -866,6 +866,9 @@ export interface PoolRecording {
 	end_reason: string | null;
 	has_thumb: boolean;
 	duration_ms: number | null;
+	/** Bildgröße – für die Vorschau im richtigen Format (hochkant/quer) */
+	width: number | null;
+	height: number | null;
 	lanes: PoolLane[];
 	/** Für wen ich zuordnen darf (ich selbst bzw. meine Athlet:innen mit Zugriff) */
 	athletes: {
@@ -880,7 +883,8 @@ export interface PoolRecording {
 export async function listPool(db: D1Database, user: User, now = Date.now()) {
 	const { results: recs } = await db
 		.prepare(
-			`SELECT r.id, r.started_at, r.expires_at, r.mode, r.end_reason, r.thumb_key, r.duration_ms
+			`SELECT r.id, r.started_at, r.expires_at, r.mode, r.end_reason, r.thumb_key, r.duration_ms,
+				r.width, r.height
 			 FROM station_recordings r
 			 WHERE r.status = 'ready' AND r.expires_at > ?2 AND ${VISIBLE_SQL} AND ${NOT_HIDDEN_SQL}
 			 ORDER BY r.started_at DESC LIMIT 150`
@@ -894,6 +898,8 @@ export async function listPool(db: D1Database, user: User, now = Date.now()) {
 			end_reason: string | null;
 			thumb_key: string | null;
 			duration_ms: number | null;
+			width: number | null;
+			height: number | null;
 		}>();
 	if (!recs.length) return [];
 	const ids = JSON.stringify(recs.map((r) => r.id));
@@ -970,6 +976,8 @@ export async function listPool(db: D1Database, user: User, now = Date.now()) {
 			end_reason: r.end_reason,
 			has_thumb: !!r.thumb_key,
 			duration_ms: r.duration_ms,
+			width: r.width,
+			height: r.height,
 			lanes: rl,
 			athletes: access
 				.filter((a) => a.recording_id === r.id)

@@ -51,6 +51,18 @@
 			? (m.sessions as SessionOption[])
 			: null;
 
+	/** Seitenverhältnis der Aufnahme; hochkant höchstens 70 % der Bildschirmhöhe */
+	const videoStyle = (w: number | null, h: number | null) => {
+		const ratio = w && h ? `${w} / ${h}` : '16 / 9';
+		return `aspect-ratio: ${ratio}; width: min(100%, calc(70dvh * ${ratio}))`;
+	};
+	/** Falls die Größe nicht gespeichert ist: aus dem Video selbst übernehmen */
+	const fitVideo = (e: Event) => {
+		const v = e.currentTarget as HTMLVideoElement;
+		if (v.videoWidth && v.videoHeight)
+			v.setAttribute('style', videoStyle(v.videoWidth, v.videoHeight));
+	};
+
 	const daysLeft = (expires: number) => Math.max(0, Math.ceil((expires - data.now) / 86_400_000));
 
 	// Automatisch aktualisieren (neue Aufnahmen, Zuordnungen von anderen) – nicht während ein
@@ -218,8 +230,11 @@
 
 					{#if open}
 						<!-- svelte-ignore a11y_media_has_caption -->
+						<!-- im Format der Aufnahme (hochkant bleibt hochkant, ohne schwarze Ränder) -->
 						<video
-							class="aspect-video w-full bg-black object-contain"
+							class="mx-auto block bg-black object-cover"
+							style={videoStyle(rec.width, rec.height)}
+							onloadedmetadata={fitVideo}
 							controls
 							playsinline
 							preload="metadata"

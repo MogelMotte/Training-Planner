@@ -1,5 +1,6 @@
 /** Themen der Notizen (geteilt zwischen Client und Server). */
 import { WALL_PARTS, type WallPart } from './runs.ts';
+import { WALL_NOTE_PARTS, type WallNotePart } from './wall.ts';
 
 export type NoteArea = 'wand' | 'kraft';
 export type StrengthExercise = 'bankdruecken' | 'squats' | 'kreuzheben' | 'klimmzuege';
@@ -37,13 +38,15 @@ export const isStrengthExercise = (v: string): v is StrengthExercise => v in STR
 export const hasStrengthValues = (key: string) => isStrengthExercise(key) || isCustomExercise(key);
 
 export function isValidTopic(area: string, topic: string) {
-	if (area === 'wand') return topic in WALL_TOPICS;
+	// Neu: Leiter + Mid-Skip zusammen; die alten Einzelthemen bleiben gültig
+	if (area === 'wand') return topic in WALL_NOTE_PARTS || topic in WALL_TOPICS;
 	if (area === 'kraft') return topic in KRAFT_TOPICS || isCustomExercise(topic);
 	return false;
 }
 
 export function topicLabel(area: string, topic: string) {
-	if (area === 'wand') return WALL_TOPICS[topic as WallPart] ?? topic;
+	if (area === 'wand')
+		return WALL_NOTE_PARTS[topic as WallNotePart] ?? WALL_TOPICS[topic as WallPart] ?? topic;
 	if (topic.startsWith(CUSTOM_PREFIX)) return topic.slice(CUSTOM_PREFIX.length);
 	return KRAFT_TOPICS[topic as KraftTopic] ?? topic;
 }

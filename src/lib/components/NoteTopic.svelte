@@ -22,6 +22,7 @@
 		canWrite,
 		me,
 		isAthlete = false,
+		compact = false,
 		form
 	}: {
 		area: 'wand' | 'kraft';
@@ -33,6 +34,8 @@
 		canWrite: boolean;
 		me: string;
 		isAthlete?: boolean;
+		/** Schmale Darstellung (z. B. neben der Wandkarte) */
+		compact?: boolean;
 		form: { action?: string; message?: string; topic?: string; id?: string } | null | undefined;
 	} = $props();
 
@@ -122,7 +125,7 @@
 	{/if}
 {/snippet}
 
-<section class="flex flex-col gap-3 card p-4">
+<section class="flex flex-col card {compact ? 'gap-2 p-3 text-sm' : 'gap-3 p-4'}">
 	<div class="flex items-center justify-between gap-2">
 		<h3 class="font-bold">{label}</h3>
 		{#if canWrite && !adding}

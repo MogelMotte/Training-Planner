@@ -5,16 +5,9 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StrengthPanel from '#lib/components/StrengthPanel.svelte';
 	import { CATEGORIES } from '#lib/categories.ts';
-	import {
-		customExerciseKey,
-		CUSTOM_PREFIX,
-		hasStrengthValues,
-		KRAFT_TOPICS,
-		WALL_TOPICS
-	} from '#lib/notes.ts';
+	import { customExerciseKey, CUSTOM_PREFIX, hasStrengthValues, KRAFT_TOPICS } from '#lib/notes.ts';
 	import WallMap from '#lib/components/WallMap.svelte';
-	import type { WallPart } from '#lib/runs.ts';
-	import { findSpot, VIEW_LABELS, viewForPart } from '#lib/wall.ts';
+	import { findSpot, noteGroup, SPOTS, WALL_NOTE_PARTS, type WallNotePart } from '#lib/wall.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -30,20 +23,28 @@
 		data.notes.filter((n) => n.area === area && n.topic === topic && !n.spot);
 
 	// Wand: Part auswählen, Wandkarte, Notizen an einzelnen Stellen
-	let part = $state<WallPart>('tomoa');
+	let part = $state<WallNotePart>('tomoa');
 	let spotId = $state<string | null>(null);
-	const view = $derived(viewForPart(part));
-	const spot = $derived(spotId ? findSpot(spotId) : null);
-	const spotNotes = $derived(spotId ? data.notes.filter((n) => n.spot === spotId) : []);
+	const spot = $derived(findSpot(spotId));
+	const wallNotes = $derived(data.notes.filter((n) => n.area === 'wand'));
+	/** Notizen an einer (bekannten) Stelle */
+	const spotNotes = $derived(spotId ? wallNotes.filter((n) => n.spot === spotId) : []);
 	const spotCounts = $derived.by(() => {
 		const counts: Record<string, number> = {};
-		for (const n of data.notes) if (n.spot) counts[n.spot] = (counts[n.spot] ?? 0) + 1;
+		for (const n of wallNotes) if (findSpot(n.spot)) counts[n.spot!] = (counts[n.spot!] ?? 0) + 1;
 		return counts;
 	});
-	const partCount = (p: string) =>
-		data.notes.filter((n) => n.area === 'wand' && n.topic === p).length;
-	function pickPart(p: WallPart) {
-		if (viewForPart(p) !== view) spotId = null;
+	/** Allgemeine Notizen zum Part (ohne Stelle; alte Leiter-/Mid-Notizen gehören zu „Leiter + Mid-Skip“) */
+	const generalNotes = $derived(
+		wallNotes.filter((n) => noteGroup(n.topic) === part && !findSpot(n.spot))
+	);
+	const partCount = (p: WallNotePart) => wallNotes.filter((n) => noteGroup(n.topic) === p).length;
+	/** Stellen mit Notizen im aktuellen Part – zum schnellen Antippen */
+	const notedSpots = $derived(
+		SPOTS.filter((s) => s.part === part && spotCounts[s.id]).sort((a, b) => a.y - b.y)
+	);
+	function pickPart(p: WallNotePart) {
+		spotId = null;
 		part = p;
 	}
 	const valuesFor = (exercise: string) => data.values.filter((v) => v.exercise === exercise);
@@ -135,17 +136,17 @@
 	{#if tab === 'wand'}
 		<!-- Wandpart wählen -->
 		<div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Wandpart">
-			{#each Object.entries(WALL_TOPICS) as [topic, label] (topic)}
-				{@const n = partCount(topic)}
+			{#each Object.entries(WALL_NOTE_PARTS) as [key, label] (key)}
+				{@const n = partCount(key as WallNotePart)}
 				<button
 					type="button"
 					role="tab"
-					aria-selected={part === topic}
+					aria-selected={part === key}
 					class="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition {part ===
-					topic
+					key
 						? 'border-accent bg-accent/15 text-accent'
 						: 'border-border text-muted'}"
-					onclick={() => pickPart(topic as WallPart)}
+					onclick={() => pickPart(key as WallNotePart)}
 				>
 					{label}
 					{#if n}<span class="time rounded-full bg-surface-2 px-1.5 text-[11px] text-text">
@@ -155,35 +156,74 @@
 			{/each}
 		</div>
 
-		<!-- Wandkarte -->
-		<section class="flex flex-col gap-2 card p-3">
-			<div class="flex items-baseline justify-between gap-2 px-1">
-				<h2 class="font-bold">{VIEW_LABELS[view]}</h2>
-				<span class="text-xs text-muted">Griff, Tritt oder Standfläche antippen</span>
-			</div>
-			<WallMap {view} counts={spotCounts} bind:selected={spotId} />
-		</section>
+		<!-- Wandkarte links, Notizen zur angetippten Stelle direkt daneben -->
+		<div
+			class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-start gap-3 md:grid-cols-[340px_1fr]"
+		>
+			<section class="card p-1.5">
+				<WallMap view={part} counts={spotCounts} bind:selected={spotId} />
+			</section>
 
-		{#if spot}
-			<NoteTopic
-				area="wand"
-				topic={spot.part}
-				spot={spot.id}
-				label="{spot.label} · {WALL_TOPICS[spot.part]}"
-				notes={spotNotes}
-				canWrite={data.canWrite}
-				me={data.me}
-				isAthlete={data.isSelf}
-				{form}
-			/>
-		{/if}
+			<div class="sticky top-[calc(env(safe-area-inset-top)+4rem)] flex min-w-0 flex-col gap-2">
+				{#if spot}
+					<div class="flex items-center justify-between gap-1 px-1">
+						<p class="min-w-0 truncate text-xs text-muted">
+							{spot.code ? `${spot.code} · ` : ''}{WALL_NOTE_PARTS[spot.part]}
+						</p>
+						<button
+							type="button"
+							class="btn-ghost min-h-8 shrink-0 px-2 text-xs"
+							onclick={() => (spotId = null)}
+						>
+							Schließen
+						</button>
+					</div>
+					<NoteTopic
+						area="wand"
+						topic={spot.part}
+						spot={spot.id}
+						label={spot.label}
+						notes={spotNotes}
+						canWrite={data.canWrite}
+						me={data.me}
+						isAthlete={data.isSelf}
+						compact
+						{form}
+					/>
+				{:else}
+					<p class="rounded-xl bg-surface-2 p-3 text-sm text-muted">
+						Tippe auf einen <b class="text-text">Griff</b>, <b class="text-text">Tritt</b> oder eine
+						<b class="text-text">Standfläche</b> – die Notizen erscheinen hier.
+					</p>
+					{#if notedSpots.length}
+						<p class="px-1 text-xs font-semibold text-muted">Stellen mit Notizen</p>
+						<div class="flex flex-col gap-1">
+							{#each notedSpots as s (s.id)}
+								<button
+									type="button"
+									class="flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-left text-sm hover:border-accent"
+									onclick={() => (spotId = s.id)}
+								>
+									<span class="min-w-0 truncate font-semibold">{s.label}</span>
+									<span
+										class="time shrink-0 rounded-full bg-accent px-1.5 text-xs font-bold text-accent-contrast"
+									>
+										{spotCounts[s.id]}
+									</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+				{/if}
+			</div>
+		</div>
 
 		<!-- Allgemeine Notizen zum Part -->
 		<NoteTopic
 			area="wand"
 			topic={part}
-			label="{WALL_TOPICS[part]} allgemein"
-			notes={notesFor('wand', part)}
+			label="{WALL_NOTE_PARTS[part]} allgemein"
+			notes={generalNotes}
 			canWrite={data.canWrite}
 			me={data.me}
 			isAthlete={data.isSelf}

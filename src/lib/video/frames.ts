@@ -43,7 +43,7 @@ export async function decodeFrames(
 		const stats = await track.computePacketStats(120);
 		const estimated = duration * (stats.averagePacketRate || 60);
 		// Speicher im Rahmen halten: lange Videos etwas kleiner
-		const maxSide = estimated > 1500 ? 854 : 1280;
+		const maxSide = estimated > 1500 ? 720 : estimated > 600 ? 960 : 1280;
 		const w = track.displayWidth;
 		const h = track.displayHeight;
 		const scale = Math.min(1, maxSide / Math.max(w, h));
@@ -51,18 +51,47 @@ export async function decodeFrames(
 		const height = Math.max(2, Math.round((h * scale) / 2) * 2);
 		const sink = new CanvasSink(track, { width, height, fit: 'fill' });
 
+		// Mehrere Bilder gleichzeitig als JPEG speichern (das Kodieren ist der langsame Teil).
+		// Veröffentlicht werden nur lückenlose Bilder von vorne, damit sie sofort nutzbar sind.
 		const frames: Frame[] = [];
+		/** undefined = noch in Arbeit, null = erledigt/fehlgeschlagen */
+		const slots: (Frame | null | undefined)[] = [];
+		const inFlight = new Set<Promise<void>>();
+		const PARALLEL = 4;
+		let n = 0;
 		let lastReport = 0;
+		let published = 0;
+		const publish = () => {
+			while (slots[published] !== undefined) {
+				const f = slots[published];
+				if (f) frames.push(f);
+				slots[published] = null; // Speicher freigeben
+				published++;
+			}
+		};
 		for await (const wrapped of sink.canvases()) {
 			if (signal.aborted) return null;
-			const jpeg = await toJpeg(wrapped.canvas);
-			if (jpeg) frames.push({ t: Math.max(0, wrapped.timestamp - first), jpeg });
+			const index = n++;
+			const t = Math.max(0, wrapped.timestamp - first);
+			const job: Promise<void> = toJpeg(wrapped.canvas)
+				.then((jpeg) => {
+					slots[index] = jpeg ? { t, jpeg } : null;
+				})
+				.catch(() => {
+					slots[index] = null;
+				})
+				.finally(() => inFlight.delete(job));
+			inFlight.add(job);
+			if (inFlight.size >= PARALLEL) await Promise.race(inFlight);
+			publish();
 			const now = performance.now();
 			if (now - lastReport > 120) {
 				lastReport = now;
-				onProgress(Math.min(0.99, (wrapped.timestamp - first) / duration), frames);
+				onProgress(Math.min(0.99, t / duration), frames);
 			}
 		}
+		await Promise.all(inFlight);
+		publish();
 		frames.sort((a, b) => a.t - b.t);
 		onProgress(1, frames);
 		return { frames, width, height, duration };

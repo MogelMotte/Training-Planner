@@ -28,6 +28,9 @@ export function videoFileName(v: {
 	run_number: number | null;
 	run_status: string | null;
 	run_time_ms: number | null;
+	part_number?: number | null;
+	part_section?: string | null;
+	part_time_ms?: number | null;
 	id: string;
 }) {
 	const safe = (s: string) =>
@@ -46,6 +49,9 @@ export function videoFileName(v: {
 					? 'Fall'
 					: 'Fehlstart'
 		);
+	} else if (v.part_number != null && v.part_section) {
+		parts.push(`Part-${v.part_number}-${safe(v.part_section)}`);
+		if (v.part_time_ms != null) parts.push(formatMs(v.part_time_ms));
 	} else parts.push(v.id.slice(0, 6));
 	return `${parts.join('_')}.mp4`;
 }
@@ -75,4 +81,15 @@ export function runInfo(v: {
 		reactionMs: v.run_reaction_ms,
 		assistKg: v.run_assist_kg ?? null
 	};
+}
+
+/** Part-Daten eines Videos für die Anzeige (null = kein Part). */
+export function partInfo(v: {
+	part_id?: string | null;
+	part_number?: number | null;
+	part_section?: string | null;
+	part_time_ms?: number | null;
+}) {
+	if (!v.part_id || v.part_number == null || !v.part_section) return null;
+	return { number: v.part_number, section: v.part_section, timeMs: v.part_time_ms ?? null };
 }

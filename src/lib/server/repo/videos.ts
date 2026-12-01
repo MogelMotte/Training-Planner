@@ -18,7 +18,9 @@ import { UserError } from '../errors.ts';
 import { readMp4Info } from '../mp4.ts';
 import { isCoachOf } from '../permissions.ts';
 import { videoProblem } from '../video-check.ts';
+import { isSection } from '#lib/parts.ts';
 import { canViewEvent, getEvent, visibleEventSql } from './events.ts';
+import { addPart, checkPart } from './parts.ts';
 import type { User } from './users.ts';
 
 export interface VideoRow {
@@ -51,6 +53,10 @@ export interface VideoRow {
 	run_reaction_ms: number | null;
 	run_assist_kg: number | null;
 	run_number: number | null;
+	part_id: string | null;
+	part_section: string | null;
+	part_time_ms: number | null;
+	part_number: number | null;
 }
 
 const COLS = `v.id, v.event_id, v.athlete_id, u.name AS athlete_name, u.tag AS athlete_tag, v.uploaded_by,
@@ -63,9 +69,14 @@ const COLS = `v.id, v.event_id, v.athlete_id, u.name AS athlete_name, u.tag AS a
 	CASE WHEN r.id IS NULL THEN NULL ELSE (
 		SELECT COUNT(*) FROM runs r2 WHERE r2.event_id = r.event_id AND r2.athlete_id = r.athlete_id
 		AND (r2.created_at < r.created_at OR (r2.created_at = r.created_at AND r2.id <= r.id))
-	) END AS run_number`;
+	) END AS run_number,
+	v.part_id, pt.section AS part_section, pt.time_ms AS part_time_ms,
+	CASE WHEN pt.id IS NULL THEN NULL ELSE (
+		SELECT COUNT(*) FROM parts p2 WHERE p2.event_id = pt.event_id AND p2.athlete_id = pt.athlete_id
+		AND (p2.created_at < pt.created_at OR (p2.created_at = pt.created_at AND p2.id <= pt.id))
+	) END AS part_number`;
 const FROM = `FROM videos v JOIN users u ON u.id = v.athlete_id JOIN events e ON e.id = v.event_id
-	LEFT JOIN runs r ON r.id = v.run_id`;
+	LEFT JOIN runs r ON r.id = v.run_id LEFT JOIN parts pt ON pt.id = v.part_id`;
 
 export async function getVideo(db: D1Database, id: string) {
 	return db.prepare(`SELECT ${COLS} ${FROM} WHERE v.id = ?`).bind(id).first<VideoRow>();
@@ -103,6 +114,10 @@ export interface InitInput {
 	eventId: string;
 	athleteId: string;
 	runId: string | null;
+	/** Mit vorhandenem Part verknüpfen … */
+	partId?: string | null;
+	/** … oder einen neuen Part in diesem Bereich anlegen */
+	partSection?: string | null;
 	sizeBytes: number;
 	width: number;
 	height: number;
@@ -123,10 +138,27 @@ export async function initUpload(db: D1Database, bucket: R2Bucket, user: User, i
 	if (!fitsResolution(input.width, input.height))
 		throw new UserError('Die Auflösung ist zu hoch. Erlaubt ist höchstens Full HD (1080p).');
 	if (!fitsFps(input.fps)) throw new UserError('Das Video hat mehr als 60 Bilder pro Sekunde.');
+	if (input.runId && (input.partId || input.partSection))
+		throw new UserError('Ein Video gehört entweder zu einem Run oder zu einem Part.');
 	if (input.runId) await checkRun(db, input.runId, input.eventId, input.athleteId);
+	if (input.partId) await checkPart(db, input.partId, input.eventId, input.athleteId);
+	else if (input.partSection && !isSection(input.partSection))
+		throw new UserError('Bitte wähl einen Bereich (Start, Mitte, Oben).');
 
 	// Abgebrochene Uploads älter als einen Tag aufräumen
 	await cleanupStale(db, bucket);
+
+	// Neuer Part für dieses Video (prüft auch Wand-Einheit und Rechte)
+	const partId =
+		input.partId ??
+		(input.partSection
+			? await addPart(db, user, input.eventId, {
+					athleteId: input.athleteId,
+					section: input.partSection,
+					timeMs: null,
+					note: ''
+				})
+			: null);
 
 	const id = crypto.randomUUID();
 	const key = `videos/${input.eventId}/${id}.mp4`;
@@ -135,8 +167,8 @@ export async function initUpload(db: D1Database, bucket: R2Bucket, user: User, i
 	});
 	await db
 		.prepare(
-			`INSERT INTO videos (id, event_id, athlete_id, uploaded_by, run_id, r2_key, status, upload_id, size_bytes,
-				width, height, fps, created_at) VALUES (?, ?, ?, ?, ?, ?, 'uploading', ?, ?, ?, ?, ?, ?)`
+			`INSERT INTO videos (id, event_id, athlete_id, uploaded_by, run_id, part_id, r2_key, status, upload_id,
+				size_bytes, width, height, fps, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'uploading', ?, ?, ?, ?, ?, ?)`
 		)
 		.bind(
 			id,
@@ -144,6 +176,7 @@ export async function initUpload(db: D1Database, bucket: R2Bucket, user: User, i
 			input.athleteId,
 			user.id,
 			input.runId,
+			partId,
 			key,
 			upload.uploadId,
 			input.sizeBytes,
@@ -241,6 +274,7 @@ export async function completeUpload(db: D1Database, bucket: R2Bucket, user: Use
 	if (problem || !info?.video) {
 		await deleteObjects(bucket, v);
 		await db.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
+		if (v.part_id) await dropEmptyPart(db, v.part_id);
 		throw new UserError(`Video abgelehnt: ${problem ?? 'unbekannter Fehler'}`);
 	}
 
@@ -270,6 +304,18 @@ async function abortUpload(db: D1Database, bucket: R2Bucket, v: VideoRow) {
 	}
 	if (v.thumb_key) await bucket.delete(v.thumb_key);
 	await db.prepare('DELETE FROM videos WHERE id = ?').bind(v.id).run();
+	if (v.part_id) await dropEmptyPart(db, v.part_id);
+}
+
+/** Beim Upload automatisch angelegter Part ohne Zeit, Notiz und Videos → wieder entfernen. */
+async function dropEmptyPart(db: D1Database, partId: string) {
+	await db
+		.prepare(
+			`DELETE FROM parts WHERE id = ?1 AND time_ms IS NULL AND note IS NULL
+			 AND NOT EXISTS (SELECT 1 FROM videos WHERE part_id = ?1)`
+		)
+		.bind(partId)
+		.run();
 }
 
 export async function cancelUpload(db: D1Database, bucket: R2Bucket, user: User, id: string) {
@@ -310,12 +356,40 @@ async function checkRun(db: D1Database, runId: string, eventId: string, athleteI
 		throw new UserError('Dieser Run gehört nicht zu dieser Einheit bzw. Person.');
 }
 
-export async function linkRun(db: D1Database, user: User, id: string, runId: string | null) {
+/**
+ * Verknüpfung ändern: `link` ist „run:<id>“, „part:<id>“, „neu:<bereich>“ (neuen Part anlegen)
+ * oder leer (ohne Verknüpfung). Ein Video gehört höchstens zu einem Run oder einem Part.
+ */
+export async function linkVideo(db: D1Database, user: User, id: string, link: string) {
 	const v = await getVideo(db, id);
 	if (!v || v.status !== 'ready' || !(await canManageVideo(db, user, v)))
 		throw new UserError('Du darfst dieses Video nicht bearbeiten.', 403);
-	if (runId) await checkRun(db, runId, v.event_id, v.athlete_id);
-	await db.prepare('UPDATE videos SET run_id = ? WHERE id = ?').bind(runId, id).run();
+	const [kind, ref] = link.includes(':') ? link.split(':', 2) : ['', ''];
+	let runId: string | null = null;
+	let partId: string | null = null;
+	if (kind === 'run') {
+		await checkRun(db, ref, v.event_id, v.athlete_id);
+		runId = ref;
+	} else if (kind === 'part') {
+		await checkPart(db, ref, v.event_id, v.athlete_id);
+		partId = ref;
+	} else if (kind === 'neu') {
+		partId = await addPart(db, user, v.event_id, {
+			athleteId: v.athlete_id,
+			section: ref,
+			timeMs: null,
+			note: ''
+		});
+	} else if (link) throw new UserError('Unbekannte Verknüpfung.');
+	await db
+		.prepare('UPDATE videos SET run_id = ?, part_id = ? WHERE id = ?')
+		.bind(runId, partId, id)
+		.run();
+}
+
+/** Alte Schnittstelle: nur Run verknüpfen. */
+export async function linkRun(db: D1Database, user: User, id: string, runId: string | null) {
+	await linkVideo(db, user, id, runId ? `run:${runId}` : '');
 }
 
 // ---------------------------------------------------------------------------

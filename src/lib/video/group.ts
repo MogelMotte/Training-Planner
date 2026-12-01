@@ -9,11 +9,30 @@ export interface ListedVideo {
 	event_start_time: string | null;
 	event_label: string;
 	run_number: number | null;
+	part_number?: number | null;
 }
 
-/** Innerhalb einer Gruppe: nach Run-Nummer (Videos ohne Run am Ende), dann nach Upload-Zeit. */
+/**
+ * Innerhalb einer Gruppe: erst Runs nach Nummer, dann Parts nach Nummer,
+ * Videos ohne Verknüpfung am Ende, sonst nach Upload-Zeit.
+ */
+const order = (v: ListedVideo) =>
+	v.run_number != null ? v.run_number : v.part_number != null ? 1000 + v.part_number : Infinity;
 export const byRun = (a: ListedVideo, b: ListedVideo) =>
-	(a.run_number ?? Infinity) - (b.run_number ?? Infinity) || a.created_at - b.created_at;
+	order(a) - order(b) || a.created_at - b.created_at;
+
+/** Filter: alle, nur Runs (inkl. Videos ohne Verknüpfung) oder nur Parts (optional ein Bereich). */
+export type VideoKind = 'alle' | 'runs' | 'parts';
+
+export function filterByKind<T extends { part_id?: string | null; part_section?: string | null }>(
+	videos: T[],
+	kind: VideoKind,
+	section: string | null = null
+) {
+	if (kind === 'alle') return videos;
+	if (kind === 'runs') return videos.filter((v) => !v.part_id);
+	return videos.filter((v) => v.part_id && (!section || v.part_section === section));
+}
 
 export function groupByTraining<T extends ListedVideo>(videos: T[]) {
 	const groups = new Map<
@@ -64,10 +83,12 @@ interface Timed {
 	created_at: number;
 	run_status?: string | null;
 	run_time_ms?: number | null;
+	part_time_ms?: number | null;
 }
 
+/** Gültige Zeit: Laufzeit eines gültigen Runs oder die Zeit eines Parts. */
 const validTime = (v: Timed) =>
-	v.run_status === 'valid' && v.run_time_ms != null ? v.run_time_ms : null;
+	v.run_status === 'valid' && v.run_time_ms != null ? v.run_time_ms : (v.part_time_ms ?? null);
 
 /**
  * Sortiert nach Laufzeit des verknüpften Runs. Videos ohne gültige Zeit kommen ans Ende.

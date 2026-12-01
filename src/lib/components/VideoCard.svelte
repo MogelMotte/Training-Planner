@@ -4,6 +4,7 @@
 	 * Vorschaubild füllt die ganze Kachel, Zeit und Reaktion liegen direkt auf dem Bild.
 	 */
 	import { Play, Video } from '@lucide/svelte';
+	import { isSection, SECTIONS } from '#lib/parts.ts';
 	import { assistColor, formatMs } from '#lib/runs.ts';
 	import type { RunInfo } from '#lib/video/labels.ts';
 	import { formatDuration } from '#lib/video/limits.ts';
@@ -15,6 +16,7 @@
 		title,
 		meta = null,
 		run = null,
+		part = null,
 		highlight = false
 	}: {
 		id: string;
@@ -23,17 +25,24 @@
 		title: string;
 		meta?: string | null;
 		run?: RunInfo | null;
+		/** Part statt Run: Bereich und optionale Zeit */
+		part?: { number: number; section: string; timeMs: number | null } | null;
 		highlight?: boolean;
 	} = $props();
 
+	const partStyle = $derived(part && isSection(part.section) ? SECTIONS[part.section] : null);
 	const result = $derived(
-		!run
-			? null
-			: run.status === 'valid'
-				? { text: formatMs(run.timeMs), cls: 'text-white' }
-				: run.status === 'fall'
-					? { text: 'Fall', cls: 'text-amber-300' }
-					: { text: 'Fehlstart', cls: 'text-red-300' }
+		part
+			? part.timeMs !== null
+				? { text: formatMs(part.timeMs), cls: 'text-white' }
+				: null
+			: !run
+				? null
+				: run.status === 'valid'
+					? { text: formatMs(run.timeMs), cls: 'text-white' }
+					: run.status === 'fall'
+						? { text: 'Fall', cls: 'text-amber-300' }
+						: { text: 'Fehlstart', cls: 'text-red-300' }
 	);
 </script>
 
@@ -60,7 +69,14 @@
 
 	<!-- oben: Run-Nummer und Dauer -->
 	<span class="absolute inset-x-0 top-0 flex items-start justify-between p-2">
-		{#if run}
+		{#if part}
+			<span
+				class="rounded-full px-2 py-0.5 text-[11px] font-bold text-white shadow"
+				style="background-color: {partStyle?.color ?? '#64748b'}"
+			>
+				Part · {partStyle?.label ?? part.section}
+			</span>
+		{:else if run}
 			<span
 				class="rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur"
 			>

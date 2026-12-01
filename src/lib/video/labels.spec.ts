@@ -31,3 +31,21 @@ describe('Video-Beschriftungen', () => {
 		).toBe('Mia_2026-11-30_abcdef.mp4');
 	});
 });
+
+describe('Parts im Dateinamen', () => {
+	it('nennt Part, Bereich und Zeit', () => {
+		expect(
+			videoFileName({
+				athlete_name: 'Mia',
+				event_date: '2026-12-01',
+				run_number: null,
+				run_status: null,
+				run_time_ms: null,
+				part_number: 2,
+				part_section: 'start',
+				part_time_ms: 1850,
+				id: 'abcdef123'
+			})
+		).toBe('Mia_2026-12-01_Part-2-start_1.850.mp4');
+	});
+});

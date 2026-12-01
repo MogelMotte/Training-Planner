@@ -5,15 +5,17 @@ import { db, videos } from '#lib/server/env.ts';
 import { userMessage } from '#lib/server/errors.ts';
 import { field } from '#lib/server/form.ts';
 import { requireUser } from '#lib/server/guard.ts';
+import { listEventParts } from '#lib/server/repo/parts.ts';
 import { listEventRuns } from '#lib/server/repo/runs.ts';
+import { partLabel } from '#lib/parts.ts';
 import {
 	canManageVideo,
 	canViewVideo,
 	deleteVideo,
 	getVideo,
-	linkRun
+	linkVideo
 } from '#lib/server/repo/videos.ts';
-import { runInfo, runLabel, videoFileName } from '#lib/video/labels.ts';
+import { partInfo, runInfo, runLabel, videoFileName } from '#lib/video/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
@@ -26,6 +28,10 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 	const runs = (await listEventRuns(database, v.event_id)).filter(
 		(r) => r.athlete_id === v.athlete_id
 	);
+	const isWall = v.event_category === 'wand';
+	const parts = isWall
+		? (await listEventParts(database, v.event_id)).filter((p) => p.athlete_id === v.athlete_id)
+		: [];
 	const label = (r: (typeof runs)[number]) =>
 		`Run ${r.number} · ${r.status === 'valid' ? formatMs(r.time_ms) : r.status === 'fall' ? 'Fall' : 'Fehlstart'}`;
 	return {
@@ -45,9 +51,17 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 			run_id: v.run_id,
 			run_label: runLabel(v.run_number, v.run_status, v.run_time_ms),
 			run: runInfo(v),
+			part: partInfo(v),
+			/** aktuelle Verknüpfung als „run:…“, „part:…“ oder leer */
+			link: v.run_id ? `run:${v.run_id}` : v.part_id ? `part:${v.part_id}` : '',
 			file_name: videoFileName(v)
 		},
 		runs: runs.map((r) => ({ id: r.id, label: label(r) })),
+		parts: parts.map((p) => ({
+			id: p.id,
+			label: partLabel(p.number, p.section, p.time_ms) ?? `Part ${p.number}`
+		})),
+		isWall,
 		canManage
 	};
 };
@@ -55,9 +69,9 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 export const actions: Actions = {
 	link: async ({ request, locals, params }) => {
 		const user = requireUser(locals);
-		const runId = field(await request.formData(), 'runId') || null;
+		const link = field(await request.formData(), 'link');
 		try {
-			await linkRun(db(), user, params.id, runId);
+			await linkVideo(db(), user, params.id, link);
 		} catch (err) {
 			const message = userMessage(err);
 			if (message) return fail(400, { message });

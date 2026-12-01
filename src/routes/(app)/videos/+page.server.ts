@@ -53,6 +53,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				v.run_reaction_ms,
 				v.run_assist_kg
 			),
+			part_id: v.part_id,
+			part_number: v.part_number,
+			part_section: v.part_section,
+			part_time_ms: v.part_time_ms,
 			is_mine: v.athlete_id === user.id
 		}))
 	};

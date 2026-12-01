@@ -21,6 +21,8 @@ export const POST: RequestHandler = ({ request, locals }) =>
 			eventId: str('eventId'),
 			athleteId: str('athleteId'),
 			runId: str('runId') || null,
+			partId: str('partId') || null,
+			partSection: str('partSection') || null,
 			sizeBytes: num('sizeBytes'),
 			width: num('width'),
 			height: num('height'),

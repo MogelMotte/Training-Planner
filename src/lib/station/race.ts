@@ -57,10 +57,14 @@ interface Current {
 const ACTIVE = new Set(['STARTING', 'RUNNING']);
 const DONE = new Set(['FINISHED', 'FINISHED_MUTED']);
 
+/** Ab so viel Rückstand gilt ein kleinerer Renn-Timer als neues Rennen (sonst Messrauschen) */
+const TIMER_RESET_MS = 4000;
+
 export class RaceRecorder {
 	private current: Current | null = null;
 	private prev: { state: string; timer: number } | null = null;
 	private armed = false;
+	private timeoutMs: number;
 
 	constructor(
 		private readonly opts: {
@@ -68,7 +72,14 @@ export class RaceRecorder {
 			postRollMs?: number;
 			timeoutMs?: number;
 		} = {}
-	) {}
+	) {
+		this.timeoutMs = opts.timeoutMs ?? CLIMB_TIMEOUT_MS;
+	}
+
+	/** Automatisch stoppen nach so vielen ms Kletterzeit (z. B. nach einem nicht gemeldeten Sturz) */
+	setTimeoutMs(ms: number) {
+		this.timeoutMs = Math.min(CLIMB_TIMEOUT_MS, Math.max(1000, ms));
+	}
 
 	get recording() {
 		return this.current !== null;
@@ -91,16 +102,27 @@ export class RaceRecorder {
 	onSnapshot(s: RaceSnapshot, now: number): RecorderCommand[] {
 		const out: RecorderCommand[] = [];
 		const prev = this.prev;
-		this.prev = { state: s.state, timer: s.currentTime };
+		// Timer 0 heißt im Protokoll „nicht gesetzt“ – dann den letzten Wert behalten
+		this.prev = { state: s.state, timer: s.currentTime || (prev?.timer ?? 0) };
 		const cur = this.current;
 
-		// Ein laufendes Rennen mit kleinerem Timer = neues Rennen (Reset dazwischen verpasst)
-		const timerRestarted = ACTIVE.has(s.state) && prev !== null && s.currentTime + 500 < prev.timer;
+		// Neues Rennen, obwohl Reset/Start verpasst wurden:
+		// - Startsequenz beginnt erneut, während noch ein Lauf aufgenommen wird
+		// - oder der Timer ist deutlich kleiner – sowohl als zuletzt gemeldet als auch als die seit
+		//   Aufnahmebeginn vergangene Zeit (einzelne Ausreißer/fehlende Werte teilen kein Video)
+		const startedAgain =
+			s.state === 'STARTING' && prev !== null && prev.state !== 'STARTING' && !!cur;
+		const timerRestarted =
+			ACTIVE.has(s.state) &&
+			s.currentTime > 0 &&
+			prev !== null &&
+			s.currentTime + TIMER_RESET_MS < prev.timer &&
+			(!cur || s.currentTime + TIMER_RESET_MS < now - cur.startedAt);
 
 		if (cur) {
 			if (!isSupportedMode(s.mode) && s.lanes.length) {
 				out.push(this.finish(now, 'unsupported'));
-			} else if (timerRestarted || (s.state === 'STARTING' && cur.finished)) {
+			} else if (timerRestarted || startedAgain || (s.state === 'STARTING' && cur.finished)) {
 				out.push(this.finish(now, cur.finished ? 'finished' : 'interrupted'));
 			} else if (s.state === 'IDLE' || s.state === 'IDLE_CLEAR_TO_START') {
 				// Zurückgesetzt: vorhandene Ergebnisse sichern, sofort beenden
@@ -108,7 +130,8 @@ export class RaceRecorder {
 			} else {
 				cur.last = s;
 				cur.lastTimer = Math.max(cur.lastTimer, s.currentTime);
-				if (s.state === 'RUNNING' && cur.climbStartAt === null)
+				// Kletterbeginn nur mit gesetztem Timer berechnen
+				if (s.state === 'RUNNING' && cur.climbStartAt === null && s.currentTime > 0)
 					cur.climbStartAt = now - Math.max(0, s.currentTime - START_SEQUENCE_MS);
 				if (DONE.has(s.state) && !cur.finished) {
 					cur.finished = s;
@@ -125,6 +148,7 @@ export class RaceRecorder {
 		const raceBegins =
 			ACTIVE.has(s.state) &&
 			(timerRestarted ||
+				startedAgain ||
 				(s.state === 'STARTING' &&
 					(prev === null ? s.currentTime < 2500 : !ACTIVE.has(prev.state))));
 		if (!this.current && this.armed && isSupportedMode(s.mode) && raceBegins) {
@@ -154,12 +178,12 @@ export class RaceRecorder {
 		if (cur.stopAt !== null && now >= cur.stopAt)
 			return [this.finish(now, cur.reason ?? 'finished')];
 		const climbStart = cur.climbStartAt ?? cur.startedAt + START_SEQUENCE_MS;
-		if (now >= climbStart + (this.opts.timeoutMs ?? CLIMB_TIMEOUT_MS))
+		if (now >= climbStart + this.timeoutMs)
 			return [this.finish(now, cur.finished ? 'finished' : 'timeout')];
 		return [];
 	}
 
-	/** Von außen beenden (Kamera-Fehler, Seite wird verlassen, Modus nicht unterstützt …). */
+	/** Von außen beenden (von Hand, Kamera-Fehler, Seite wird verlassen …). */
 	stop(now: number, reason: EndReason = 'aborted'): RecorderCommand[] {
 		return this.current ? [this.finish(now, reason)] : [];
 	}

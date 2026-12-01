@@ -22,7 +22,8 @@
 
 	const END_REASONS: Record<string, string> = {
 		aborted: 'Abgebrochen',
-		timeout: 'Zeitlimit (40 s)',
+		timeout: 'Automatisch gestoppt',
+		manual: 'Von Hand gestoppt',
 		interrupted: 'Verbindung unterbrochen',
 		unsupported: 'Modus nicht unterstützt'
 	};

@@ -320,7 +320,7 @@ class StationController(private val context: Context, private val scope: Corouti
             uploadingId = next.id
             uploadProgress = 0f
             try {
-                uploadItem(api, queue, next) { uploadProgress = it }
+                uploadItem(context, api, queue, next) { uploadProgress = it }
             } finally {
                 uploadingId = null
                 refreshQueue()

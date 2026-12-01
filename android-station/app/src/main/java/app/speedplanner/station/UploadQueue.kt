@@ -77,7 +77,7 @@ class UploadQueue(context: Context) {
 }
 
 /** Bildgröße (wie angezeigt, also mit Drehung) und Vorschaubild eines Videos */
-data class VideoInfo(val width: Int, val height: Int, val durationMs: Long, val thumbnail: ByteArray?)
+data class VideoInfo(val width: Int, val height: Int, val durationMs: Long, val fps: Double, val thumbnail: ByteArray?)
 
 fun readVideoInfo(file: File): VideoInfo {
     val r = MediaMetadataRetriever()
@@ -87,6 +87,13 @@ fun readVideoInfo(file: File): VideoInfo {
         val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
         val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
         val dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+        // Bildrate aus Bildanzahl/Dauer (ab Android 9), sonst Aufnahme-Rate, sonst 30
+        val frames = if (android.os.Build.VERSION.SDK_INT >= 28)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull() else null
+        val fps = when {
+            frames != null && frames > 0 && dur > 0 -> frames * 1000.0 / dur
+            else -> r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toDoubleOrNull() ?: 30.0
+        }
         val turned = rot == 90 || rot == 270
         val width = if (turned) h else w
         val height = if (turned) w else h
@@ -115,7 +122,7 @@ fun readVideoInfo(file: File): VideoInfo {
                 quality -= 15
             }
         }
-        return VideoInfo(width, height, dur, thumb)
+        return VideoInfo(width, height, dur, Math.round(fps * 100) / 100.0, thumb)
     } finally {
         try {
             r.release()
@@ -129,6 +136,7 @@ fun readVideoInfo(file: File): VideoInfo {
  * Ergebnis steht danach in der Warteschlange (gelöscht, verworfen oder mit Fehler zum Wiederholen).
  */
 suspend fun uploadItem(
+    context: android.content.Context,
     api: StationApi,
     queue: UploadQueue,
     item: QueueItem,
@@ -138,9 +146,21 @@ suspend fun uploadItem(
     queue.write(attempt)
     try {
         if (!item.file.exists()) throw ApiException("Videodatei fehlt auf dem Gerät.", 400)
-        val info = readVideoInfo(item.file)
+        var info = readVideoInfo(item.file)
+        // Größer als Full HD / 60 FPS (z. B. 1920×1440 bei 4:3)? Erst auf dem Handy verkleinern.
+        if (!VideoLimits.fits(info.width, info.height, info.fps)) {
+            onProgress(-1f) // Anzeige: „Wird auf Full HD gebracht …“
+            val tmp = File(item.file.parentFile, "${item.id}.fullhd.mp4")
+            transcodeToLimits(context, item.file, tmp, info.width, info.height, info.fps)
+            if (!tmp.exists() || tmp.length() == 0L) throw ApiException("Umwandeln auf Full HD fehlgeschlagen.", 422)
+            item.file.delete()
+            tmp.renameTo(item.file)
+            info = readVideoInfo(item.file)
+            onProgress(0f)
+        }
         val size = item.file.length()
-        val init = api.initUpload(item.recording, size, info.width, info.height, 30.0)
+        val fps = minOf(info.fps, VideoLimits.MAX_FPS)
+        val init = api.initUpload(item.recording, size, info.width, info.height, fps)
         if (init.discarded) {
             item.file.delete()
             queue.write(attempt.copy(state = "verworfen", error = init.reason ?: "Vom Server verworfen."))

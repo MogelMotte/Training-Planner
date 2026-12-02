@@ -1,11 +1,16 @@
 /**
- * Kraft-Vorlagen: jede Person legt sich eigene, benannte Übungszusammenstellungen an
- * (Übung, Sätze, Wiederholungen, Pause, Gewicht) und übernimmt sie beim Planen mit einem Tipp.
+ * Trainings-Vorlagen: jede Person legt sich eigene, benannte Vorlagen an und übernimmt sie
+ * beim Planen mit einem Tipp.
+ * - Kraft: Übungen mit Sätzen, Wiederholungen, Pause und Gewicht
+ * - Wand: Bausteine wie „5× Ganzer Lauf“, „6× Start“, „4× Part Start“
  */
 import type { ExerciseRow } from '#lib/training.ts';
+import { cleanWallItems, type WallItem } from '#lib/wall-plan.ts';
 import { UserError } from '../errors.ts';
 import { listExercises } from './events.ts';
 import type { User } from './users.ts';
+
+export type PresetKind = 'kraft' | 'wand';
 
 export interface StrengthPreset {
 	id: string;
@@ -13,25 +18,51 @@ export interface StrengthPreset {
 	exercises: ExerciseRow[];
 }
 
+export interface WallPreset {
+	id: string;
+	name: string;
+	items: WallItem[];
+}
+
 export const PRESET_NAME_MAX = 40;
 const MAX_PRESETS = 50;
 const MAX_EXERCISES = 30;
 
-function parseExercises(raw: string): ExerciseRow[] {
+function parseList<T>(raw: string): T[] {
 	try {
 		const v: unknown = JSON.parse(raw);
-		return Array.isArray(v) ? (v as ExerciseRow[]) : [];
+		return Array.isArray(v) ? (v as T[]) : [];
 	} catch {
 		return [];
 	}
 }
 
-export async function listPresets(db: D1Database, userId: string): Promise<StrengthPreset[]> {
+async function listRaw(db: D1Database, userId: string, kind: PresetKind) {
 	const { results } = await db
-		.prepare('SELECT id, name, exercises FROM strength_presets WHERE owner_id = ? ORDER BY name_lc')
-		.bind(userId)
+		.prepare(
+			'SELECT id, name, exercises FROM strength_presets WHERE owner_id = ? AND kind = ? ORDER BY name_lc'
+		)
+		.bind(userId, kind)
 		.all<{ id: string; name: string; exercises: string }>();
-	return results.map((r) => ({ id: r.id, name: r.name, exercises: parseExercises(r.exercises) }));
+	return results;
+}
+
+/** Kraft-Vorlagen */
+export async function listPresets(db: D1Database, userId: string): Promise<StrengthPreset[]> {
+	return (await listRaw(db, userId, 'kraft')).map((r) => ({
+		id: r.id,
+		name: r.name,
+		exercises: parseList<ExerciseRow>(r.exercises)
+	}));
+}
+
+/** Wand-Vorlagen */
+export async function listWallPresets(db: D1Database, userId: string): Promise<WallPreset[]> {
+	return (await listRaw(db, userId, 'wand')).map((r) => ({
+		id: r.id,
+		name: r.name,
+		items: parseList<WallItem>(r.exercises)
+	}));
 }
 
 /** Eingaben prüfen: nur Übungen aus der eigenen Bibliothek, sinnvolle Zahlen */
@@ -72,32 +103,57 @@ async function cleanExercises(db: D1Database, user: User, input: unknown): Promi
 export async function savePreset(
 	db: D1Database,
 	user: User,
-	input: { id?: string | null; name: string; exercises: unknown }
-): Promise<StrengthPreset> {
+	input: {
+		id?: string | null;
+		name: string;
+		kind?: PresetKind;
+		exercises?: unknown;
+		items?: unknown;
+	}
+): Promise<{
+	id: string;
+	name: string;
+	kind: PresetKind;
+	exercises?: ExerciseRow[];
+	items?: WallItem[];
+}> {
+	const kind: PresetKind = input.kind === 'wand' ? 'wand' : 'kraft';
 	const name = input.name.trim().replace(/\s+/g, ' ');
 	if (!name) throw new UserError('Bitte gib der Vorlage einen Namen.');
 	if (name.length > PRESET_NAME_MAX)
 		throw new UserError(`Der Name darf höchstens ${PRESET_NAME_MAX} Zeichen lang sein.`);
-	const exercises = await cleanExercises(db, user, input.exercises);
+	let content: ExerciseRow[] | WallItem[];
+	if (kind === 'kraft') content = await cleanExercises(db, user, input.exercises);
+	else
+		try {
+			content = cleanWallItems(input.items);
+		} catch (e) {
+			throw new UserError(e instanceof Error ? e.message : 'Ungültige Vorlage.');
+		}
 	const nameLc = name.toLocaleLowerCase('de');
 	const now = Date.now();
 
 	const sameName = await db
-		.prepare('SELECT id FROM strength_presets WHERE owner_id = ? AND name_lc = ?')
-		.bind(user.id, nameLc)
+		.prepare('SELECT id FROM strength_presets WHERE owner_id = ? AND kind = ? AND name_lc = ?')
+		.bind(user.id, kind, nameLc)
 		.first<{ id: string }>();
 	if (sameName && sameName.id !== input.id)
 		throw new UserError(`Eine Vorlage „${name}“ gibt es schon.`);
 
+	const result =
+		kind === 'kraft'
+			? { name, kind, exercises: content as ExerciseRow[] }
+			: { name, kind, items: content as WallItem[] };
+
 	if (input.id) {
 		const res = await db
 			.prepare(
-				'UPDATE strength_presets SET name = ?, name_lc = ?, exercises = ?, updated_at = ? WHERE id = ? AND owner_id = ?'
+				'UPDATE strength_presets SET name = ?, name_lc = ?, exercises = ?, updated_at = ? WHERE id = ? AND owner_id = ? AND kind = ?'
 			)
-			.bind(name, nameLc, JSON.stringify(exercises), now, input.id, user.id)
+			.bind(name, nameLc, JSON.stringify(content), now, input.id, user.id, kind)
 			.run();
 		if (!res.meta.changes) throw new UserError('Vorlage nicht gefunden.', 404);
-		return { id: input.id, name, exercises };
+		return { id: input.id, ...result };
 	}
 
 	const count = await db
@@ -109,12 +165,12 @@ export async function savePreset(
 	const id = crypto.randomUUID();
 	await db
 		.prepare(
-			`INSERT INTO strength_presets (id, owner_id, name, name_lc, exercises, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`
+			`INSERT INTO strength_presets (id, owner_id, kind, name, name_lc, exercises, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 		)
-		.bind(id, user.id, name, nameLc, JSON.stringify(exercises), now, now)
+		.bind(id, user.id, kind, name, nameLc, JSON.stringify(content), now, now)
 		.run();
-	return { id, name, exercises };
+	return { id, ...result };
 }
 
 export async function deletePreset(db: D1Database, user: User, id: string) {
@@ -123,4 +179,16 @@ export async function deletePreset(db: D1Database, user: User, id: string) {
 		.bind(id, user.id)
 		.run();
 	if (!res.meta.changes) throw new UserError('Vorlage nicht gefunden.', 404);
+}
+
+/** Eine eigene Vorlage (beliebiger Art) – z. B. für „Training mit Vorlage anlegen“ */
+export async function getOwnPreset(db: D1Database, userId: string, id: string) {
+	const r = await db
+		.prepare('SELECT id, name, kind, exercises FROM strength_presets WHERE id = ? AND owner_id = ?')
+		.bind(id, userId)
+		.first<{ id: string; name: string; kind: PresetKind; exercises: string }>();
+	if (!r) return null;
+	return r.kind === 'wand'
+		? { id: r.id, name: r.name, kind: r.kind, items: parseList<WallItem>(r.exercises) }
+		: { id: r.id, name: r.name, kind: r.kind, exercises: parseList<ExerciseRow>(r.exercises) };
 }

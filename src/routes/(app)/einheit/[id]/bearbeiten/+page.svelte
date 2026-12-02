@@ -25,6 +25,7 @@
 			exercises={data.exercises}
 			defaults={data.defaults}
 			presets={data.presets}
+			wallPresets={data.wallPresets}
 			error={form?.message}
 			cancelHref="/einheit/{data.id}"
 			selfOnly={data.selfOnly}

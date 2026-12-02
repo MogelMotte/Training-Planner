@@ -33,6 +33,12 @@
 		else if (!list.some((s) => s.id === eventId)) eventId = choice?.suggested ?? list[0]?.id ?? '';
 	});
 
+	// Athlet:innen: nur für mich oder für alle im Training (dann reicht ein Scan für alle)
+	const selected = $derived(choice?.sessions.find((s) => s.id === eventId) ?? null);
+	const canShare = $derived(!isCoach && !!selected?.can_share);
+	let forAll = $state(true);
+	const kind = $derived(isCoach ? 'group' : canShare && forAll ? 'training' : 'athlete');
+
 	let showCreate = $state(false);
 	$effect.pre(() => {
 		if (choice && !choice.sessions.length) showCreate = true;
@@ -76,8 +82,9 @@
 			<div class="flex flex-col gap-1">
 				<p class="font-semibold">Gut zu wissen</p>
 				<p class="text-muted">
-					Die Kamera filmt beide Bahnen in einem Video. Jede Aufnahme ist 3 Tage lang für alle
-					sichtbar, die beim Start verbunden waren (und deren Coaches), bis die Bahnen zugeordnet
+					Es reicht, wenn eine Person scannt und „Alle im Training“ wählt – dann bekommen alle
+					Teilnehmenden die Videos. Die Kamera filmt beide Bahnen in einem Video; jede Aufnahme ist
+					3 Tage lang für alle Verbundenen (und deren Coaches) sichtbar, bis die Bahnen zugeordnet
 					sind. Du bekommst nur Rennen, die nach dem Beitreten beginnen.
 				</p>
 			</div>
@@ -99,7 +106,7 @@
 						update({ reset: false })}
 			>
 				<input type="hidden" name="code" value={data.code} />
-				<input type="hidden" name="kind" value={isCoach ? 'group' : 'athlete'} />
+				<input type="hidden" name="kind" value={kind} />
 
 				{#if isCoach}
 					<label class="flex flex-col gap-1.5">
@@ -113,12 +120,8 @@
 						</select>
 					</label>
 					<p class="-mt-2 text-xs text-muted">
-						Alle Athlet:innen des gewählten Trainings sind verbunden. Wer selbst einzeln verbunden
-						ist, behält die eigene Verbindung.
-					</p>
-				{:else}
-					<p class="flex items-center gap-2 text-sm font-medium">
-						<Camera class="size-4 text-accent" /> Du verbindest dich einzeln.
+						Alle Athlet:innen des gewählten Trainings bekommen die Videos – sie müssen den QR-Code
+						nicht selbst scannen.
 					</p>
 				{/if}
 
@@ -142,6 +145,47 @@
 							</span>
 						{/if}
 					</label>
+				{/if}
+
+				{#if !isCoach}
+					<fieldset class="flex flex-col gap-1.5">
+						<legend class="mb-1.5 text-sm font-medium text-muted">Wer bekommt die Videos?</legend>
+						<div class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+							<button
+								type="button"
+								class="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition {kind ===
+								'training'
+									? 'bg-surface text-text shadow'
+									: 'text-muted'} disabled:opacity-40"
+								disabled={!canShare}
+								onclick={() => (forAll = true)}
+							>
+								<Users class="size-4" /> Alle im Training{canShare && selected?.participants
+									? ` (${selected.participants})`
+									: ''}
+							</button>
+							<button
+								type="button"
+								class="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition {kind ===
+								'athlete'
+									? 'bg-surface text-text shadow'
+									: 'text-muted'}"
+								onclick={() => (forAll = false)}
+							>
+								<Camera class="size-4" /> Nur ich
+							</button>
+						</div>
+						<span class="text-xs text-muted">
+							{#if kind === 'training'}
+								Alle, die in diesem Training eingetragen sind, bekommen die Videos – nur du musst
+								scannen.
+							{:else if !canShare}
+								In diesem Training bist nur du eingetragen.
+							{:else}
+								Nur du bekommst die Videos.
+							{/if}
+						</span>
+					</fieldset>
 				{/if}
 
 				<FormError message={msg('join')} />
@@ -215,13 +259,15 @@
 					<li class="flex items-center justify-between gap-3 rounded-xl bg-surface-2 p-3">
 						<div class="min-w-0">
 							<p class="truncate font-semibold">
-								{c.kind === 'group' ? `Gruppe ${c.group_name ?? ''}` : 'Du (einzeln)'}
+								{c.kind === 'group'
+									? `Alle im Training${c.group_name ? ` · ${c.group_name}` : ''}`
+									: 'Du (einzeln)'}
 							</p>
 							<p class="truncate text-xs text-muted">
 								{c.event_title || 'Training'} · bis {clock.format(c.expires_at)}
 							</p>
 						</div>
-						{#if c.kind === 'athlete' ? c.athlete_id === data.user.id : isCoach}
+						{#if c.kind === 'athlete' ? c.athlete_id === data.user.id : isCoach || c.joined_by === data.user.id}
 							<form method="POST" action="?/leave" use:enhance>
 								<input type="hidden" name="id" value={c.id} />
 								<button class="btn-secondary flex items-center gap-1.5 text-sm">

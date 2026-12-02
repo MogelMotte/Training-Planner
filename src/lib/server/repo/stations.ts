@@ -223,6 +223,10 @@ export interface SessionOption {
 	start_time: string | null;
 	end_time: string | null;
 	group_name: string | null;
+	/** Athlet:innen in diesem Training */
+	participants?: number;
+	/** Darf ich für alle im Training beitreten? */
+	can_share?: boolean;
 }
 
 /** Ist ein Training jetzt passend? Je kleiner, desto besser; null = nicht plausibel. */
@@ -282,10 +286,17 @@ function withSuggestion(events: EventRow[], now: number) {
 
 /** Auswahlmöglichkeiten für die Beitrittsseite */
 export async function joinOptions(db: D1Database, user: User, now = Date.now()) {
-	const individual =
-		user.role === 'athlete'
-			? withSuggestion(await athleteSessions(db, user, user.id, now), now)
-			: null;
+	let individual: ReturnType<typeof withSuggestion> | null = null;
+	if (user.role === 'athlete') {
+		const events = await athleteSessions(db, user, user.id, now);
+		individual = withSuggestion(events, now);
+		// pro Training: wie viele sind dabei, und darf ich für alle beitreten?
+		for (const opt of individual.sessions) {
+			const ev = events.find((e) => e.id === opt.id)!;
+			opt.participants = (await eventParticipants(db, ev)).length;
+			opt.can_share = opt.participants > 1 && (await canJoinForTraining(db, user, ev));
+		}
+	}
 	const groups = [];
 	if (user.role === 'coach')
 		for (const g of (await listMyGroups(db, user.id)).filter((g) => g.my_role === 'coach'))
@@ -298,8 +309,35 @@ export async function joinOptions(db: D1Database, user: User, now = Date.now()) 
 	return { individual, groups };
 }
 
+/** Athlet:innen eines Trainings: alle der Gruppe („Alle“) bzw. die zugewiesenen */
+async function eventParticipants(
+	db: D1Database,
+	ev: Pick<EventRow, 'id' | 'group_id' | 'all_athletes'>
+) {
+	const { results } = await db
+		.prepare(
+			ev.all_athletes && ev.group_id
+				? `SELECT user_id AS id FROM group_members WHERE group_id = ? AND role = 'athlete'`
+				: `SELECT athlete_id AS id FROM event_athletes WHERE event_id = ?`
+		)
+		.bind(ev.all_athletes && ev.group_id ? ev.group_id : ev.id)
+		.all<{ id: string }>();
+	return results.map((r) => r.id);
+}
+
 /**
- * Beitreten: einzeln (nur Athlet:innen für sich selbst) oder für eine Gruppe (Coaches der Gruppe).
+ * Für das ganze Training beitreten dürfen: Coaches der Gruppe (bzw. wer ein Training ohne Gruppe
+ * angelegt hat) und alle Athlet:innen, die selbst in diesem Training eingetragen sind.
+ */
+async function canJoinForTraining(db: D1Database, user: User, ev: EventRow) {
+	if (ev.group_id && (await canManageGroup(db, user, ev.group_id))) return true;
+	if (!ev.group_id && ev.created_by === user.id) return true;
+	return user.role === 'athlete' && (await eventParticipants(db, ev)).includes(user.id);
+}
+
+/**
+ * Beitreten: einzeln (Athlet:innen für sich selbst) oder für das ganze Training (dann bekommen
+ * alle Teilnehmenden die Aufnahmen – es muss nur eine Person den QR-Code scannen).
  * Beendet die bisherige aktive Verbindung desselben Kontexts (auch an anderen Stationen),
  * andere Verbindungen bleiben unberührt.
  */
@@ -322,12 +360,20 @@ export async function joinStation(
 		if (!(await canWriteRunFor(db, user, ev, user.id)))
 			throw new UserError('Für dieses Training kannst du keine Runs eintragen.', 403);
 		athleteId = user.id;
-	} else if (input.kind === 'group') {
-		groupId = input.groupId ?? null;
-		if (!groupId || !(await canManageGroup(db, user, groupId)))
-			throw new UserError('Du kannst nur für deine eigenen Gruppen beitreten.', 403);
-		if (ev.group_id !== groupId) throw new UserError('Bitte wähl ein Training dieser Gruppe aus.');
+	} else if (input.kind === 'group' || input.kind === 'training') {
+		// „group“: alter Weg der Coaches (Gruppe vorab gewählt) – gleiche Regeln
+		if (input.kind === 'group' && input.groupId && ev.group_id !== input.groupId)
+			throw new UserError('Bitte wähl ein Training dieser Gruppe aus.');
+		if (!(await canJoinForTraining(db, user, ev)))
+			throw new UserError(
+				'Für alle beitreten kannst du nur bei Trainings, in denen du selbst eingetragen bist.',
+				403
+			);
+		if (!(await eventParticipants(db, ev)).length)
+			throw new UserError('In diesem Training ist noch niemand eingetragen.');
+		groupId = ev.group_id;
 	} else throw new UserError('Bitte wähl aus, wie du beitreten willst.');
+	const kind = athleteId ? 'athlete' : 'group';
 
 	const id = crypto.randomUUID();
 	await db.batch([
@@ -337,25 +383,16 @@ export async function joinStation(
 				`UPDATE station_connections SET ended_at = ?1
 				 WHERE ended_at IS NULL AND expires_at > ?1
 				   AND ((?2 IS NOT NULL AND kind = 'athlete' AND athlete_id = ?2)
-				     OR (?3 IS NOT NULL AND kind = 'group' AND group_id = ?3))`
+				     OR (?2 IS NULL AND ?3 IS NOT NULL AND kind = 'group' AND group_id = ?3)
+				     OR (?2 IS NULL AND kind = 'group' AND event_id = ?4))`
 			)
-			.bind(now, athleteId, groupId),
+			.bind(now, athleteId, groupId, ev.id),
 		db
 			.prepare(
 				`INSERT INTO station_connections (id, station_id, joined_by, kind, athlete_id, group_id, event_id,
 					created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
-			.bind(
-				id,
-				station.id,
-				user.id,
-				input.kind,
-				athleteId,
-				groupId,
-				ev.id,
-				now,
-				now + CONNECTION_MS
-			)
+			.bind(id, station.id, user.id, kind, athleteId, groupId, ev.id, now, now + CONNECTION_MS)
 	]);
 	return { id, stationId: station.id, expiresAt: now + CONNECTION_MS };
 }
@@ -363,6 +400,7 @@ export async function joinStation(
 export interface ConnectionRow {
 	id: string;
 	station_id: string;
+	joined_by: string;
 	kind: 'athlete' | 'group';
 	athlete_id: string | null;
 	group_id: string | null;
@@ -378,13 +416,16 @@ export interface ConnectionRow {
 export async function myConnections(db: D1Database, user: User, now = Date.now()) {
 	const { results } = await db
 		.prepare(
-			`SELECT c.id, c.station_id, c.kind, c.athlete_id, c.group_id, g.name AS group_name, c.event_id,
+			`SELECT c.id, c.station_id, c.joined_by, c.kind, c.athlete_id, c.group_id, g.name AS group_name, c.event_id,
 				e.title AS event_title, e.date AS event_date, c.created_at, c.expires_at
 			 FROM station_connections c
 			 LEFT JOIN training_groups g ON g.id = c.group_id
 			 LEFT JOIN events e ON e.id = c.event_id
 			 WHERE ${activeAtSql('?2')}
-			   AND (c.athlete_id = ?1 OR c.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?1))
+			   AND (c.athlete_id = ?1 OR c.joined_by = ?1
+			     OR c.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?1)
+			     OR (c.kind = 'group' AND c.group_id IS NULL
+			         AND c.event_id IN (SELECT event_id FROM event_athletes WHERE athlete_id = ?1)))
 			 ORDER BY c.created_at DESC`
 		)
 		.bind(user.id, now)
@@ -392,18 +433,25 @@ export async function myConnections(db: D1Database, user: User, now = Date.now()
 	return results;
 }
 
-/** Verbindung beenden: die Person selbst bzw. Coaches der Gruppe */
+/** Verbindung beenden: die Person selbst, wer sie angelegt hat, bzw. Coaches der Gruppe */
 export async function leaveConnection(db: D1Database, user: User, id: string, now = Date.now()) {
 	const c = await db
 		.prepare(
-			'SELECT kind, athlete_id, group_id FROM station_connections WHERE id = ? AND ended_at IS NULL'
+			'SELECT kind, athlete_id, group_id, joined_by FROM station_connections WHERE id = ? AND ended_at IS NULL'
 		)
 		.bind(id)
-		.first<{ kind: string; athlete_id: string | null; group_id: string | null }>();
+		.first<{
+			kind: string;
+			athlete_id: string | null;
+			group_id: string | null;
+			joined_by: string;
+		}>();
 	const allowed =
 		c &&
 		((c.kind === 'athlete' && c.athlete_id === user.id) ||
-			(c.kind === 'group' && c.group_id && (await canManageGroup(db, user, c.group_id))));
+			(c.kind === 'group' &&
+				(c.joined_by === user.id ||
+					(!!c.group_id && (await canManageGroup(db, user, c.group_id))))));
 	if (!allowed) throw new UserError('Diese Verbindung kannst du nicht beenden.', 403);
 	await db
 		.prepare('UPDATE station_connections SET ended_at = ? WHERE id = ? AND ended_at IS NULL')
@@ -494,17 +542,14 @@ async function eligibilityAt(db: D1Database, stationId: string, t: number) {
 	};
 	for (const c of results) {
 		if (c.kind === 'athlete' && c.athlete_id) consider(c.athlete_id, c);
-		if (c.kind === 'group' && c.event_group) {
-			// Gruppenmitglieder, die zu diesem Gruppentraining gehören
-			const { results: members } = await db
-				.prepare(
-					c.all_athletes
-						? `SELECT user_id AS id FROM group_members WHERE group_id = ? AND role = 'athlete'`
-						: `SELECT athlete_id AS id FROM event_athletes WHERE event_id = ?`
-				)
-				.bind(c.all_athletes ? c.event_group : c.event_id)
-				.all<{ id: string }>();
-			for (const m of members) consider(m.id, c);
+		if (c.kind === 'group') {
+			// alle Athlet:innen, die zu diesem Training gehören
+			const members = await eventParticipants(db, {
+				id: c.event_id,
+				group_id: c.event_group,
+				all_athletes: c.all_athletes ?? 0
+			});
+			for (const m of members) consider(m, c);
 		}
 	}
 	return best;

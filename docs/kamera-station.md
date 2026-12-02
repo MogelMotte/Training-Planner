@@ -9,12 +9,14 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
 1. **Station öffnen:** `https://<app>/camera-station` auf dem Handy am Stativ, ohne Login. Die
    Station meldet sich beim ersten Mal selbst an (eigene Geräte-Identität, gespeichert im Browser).
 2. **Kamera wählen** und **„Zeitmessung verbinden“** antippen (Bluetooth-Auswahl: „ScStw“).
-3. **Beitreten:** Athlet:innen bzw. Coaches scannen den QR-Code, melden sich an und wählen
-   - Athlet:in: einzeln, für sich selbst
-   - Coach: für eine eigene Gruppe
+3. **Beitreten:** Eine Person scannt den QR-Code, meldet sich an und wählt das **Training**
+   (Vorschlag aus dem Kalender, sonst direkt neu anlegen). Dann wählt sie, **wer die Videos bekommt**:
+   - **Alle im Training:** alle Athlet:innen, die in diesem Training eingetragen sind. Nur eine Person
+     muss scannen. Das dürfen Coaches der Gruppe und alle, die selbst im Training eingetragen sind.
+   - **Nur ich:** nur die Person selbst.
 
-   Dazu kommt ein **Wand-Training**, das automatisch vorgeschlagen wird. Gibt es keins, legen sie
-   direkt eins an. Die Verbindung gilt 5 Stunden und lässt sich jederzeit trennen.
+   Die Verbindung gilt 5 Stunden. Beenden kann sie, wer gescannt hat, die betroffene Person selbst
+   bzw. ein Coach der Gruppe.
 
 4. **Scharf:** Die Station nimmt nur auf, wenn alle vier Bedingungen erfüllt sind:
    - jemand ist verbunden

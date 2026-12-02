@@ -141,7 +141,7 @@
 			ok: statusFresh && participants > 0,
 			label:
 				participants > 0
-					? `${status!.participants.athletes} einzeln · ${status!.participants.groups} Gruppe${status!.participants.groups === 1 ? '' : 'n'}`
+					? `${status!.participants.athletes} einzeln · ${status!.participants.groups} Training${status!.participants.groups === 1 ? '' : 's'} (alle)`
 					: 'Niemand verbunden – QR-Code scannen'
 		},
 		{
@@ -1025,7 +1025,7 @@
 					<span class="font-bold">Verbinden</span>
 					<span class="flex items-center gap-1.5 text-muted">
 						<Users class="size-4" />
-						{status?.participants.athletes ?? 0} · {status?.participants.groups ?? 0} Gr.
+						{status?.participants.athletes ?? 0} einzeln · {status?.participants.groups ?? 0} Tr.
 					</span>
 				</div>
 				{#if qr}
@@ -1034,7 +1034,8 @@
 						{@html qr}
 					</div>
 					<p class="text-xs text-muted">
-						Mit dem Handy scannen und anmelden. Der Code wechselt alle paar Minuten.
+						Eine Person scannt und wählt „Alle im Training“ – dann bekommen alle Teilnehmenden die
+						Videos. Der Code wechselt alle paar Minuten.
 					</p>
 				{:else}
 					<div

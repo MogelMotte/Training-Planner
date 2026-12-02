@@ -173,17 +173,21 @@ describe('Station und Beitreten', () => {
 		).resolves.toMatchObject({ accepted: false });
 	});
 
-	it('nur Athlet:innen einzeln, nur Gruppen-Coaches für die Gruppe, abgelaufene Codes ungültig', async () => {
+	it('einzeln nur Athlet:innen; für alle nur Teilnehmende bzw. Coaches; abgelaufene Codes ungültig', async () => {
 		const { token } = await stationWithToken(Date.now());
 		await expect(
 			joinStation(t.db, coach, { token, kind: 'athlete', eventId: miaEvent })
 		).rejects.toThrow(UserError);
-		await expect(
-			joinStation(t.db, mia, { token, kind: 'group', groupId, eventId: groupEvent })
-		).rejects.toThrow(UserError);
+		// fremder Coach und Athlet:in, die nicht im Training ist: nicht für alle
 		await expect(
 			joinStation(t.db, other, { token, kind: 'group', groupId, eventId: groupEvent })
 		).rejects.toThrow(UserError);
+		await expect(
+			joinStation(t.db, ext, { token, kind: 'training', eventId: groupEvent })
+		).rejects.toThrow(/selbst eingetragen/);
+		// Teilnehmerin darf für alle im Training beitreten (und die Verbindung wieder beenden)
+		const shared = await joinStation(t.db, mia, { token, kind: 'training', eventId: groupEvent });
+		await leaveConnection(t.db, mia, shared.id);
 		// Training, in das man keine Runs eintragen darf
 		await expect(
 			joinStation(t.db, ext, { token, kind: 'athlete', eventId: miaEvent })
@@ -196,6 +200,25 @@ describe('Station und Beitreten', () => {
 				Date.now() + 11 * 60_000
 			)
 		).rejects.toThrow(/abgelaufen/);
+	});
+
+	it('eine Person scannt für alle: alle Teilnehmenden bekommen die Aufnahme', async () => {
+		const tj = T0 - 60 * 60 * 1000;
+		const { station: s3, token } = await stationWithToken(tj);
+		const c = await joinStation(t.db, leo, { token, kind: 'training', eventId: groupEvent }, tj);
+		const { id } = await record(s3, tj + 60_000);
+		const pool = async (u: User) => (await listPool(t.db, u)).find((r) => r.id === id);
+		// Mia hat nicht gescannt, bekommt die Aufnahme aber trotzdem – im gemeinsamen Training
+		expect((await pool(mia))!.athletes).toEqual([
+			expect.objectContaining({ id: mia.id, event_id: groupEvent })
+		]);
+		expect(await pool(leo)).toBeDefined();
+		expect((await pool(coach))!.athletes.map((a) => a.name)).toEqual(['Leo', 'Mia']);
+		// nicht im Training → nichts
+		expect(await pool(ext)).toBeUndefined();
+		// beenden darf, wer gescannt hat (oder ein Coach) – nicht die anderen
+		await expect(leaveConnection(t.db, mia, c.id, tj + 120_000)).rejects.toThrow(UserError);
+		await leaveConnection(t.db, leo, c.id, tj + 120_000);
 	});
 
 	it('schlägt das passende Training vor', async () => {

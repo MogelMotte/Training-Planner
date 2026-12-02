@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import { Users } from '@lucide/svelte';
 	import { navItems } from '#lib/nav.ts';
 	import type { LayoutProps } from './$types';
@@ -13,6 +15,54 @@
 	);
 	const badgeFor = (href: string) =>
 		href === '/profil' ? data.badge : href === '/auto-record' ? data.recordings : 0;
+
+	// Automatisch aktualisieren: Daten der offenen Seite regelmäßig im Hintergrund neu laden
+	// (neue Einladungen, Trainings, Aufnahmen …) und sofort, wenn man zur App zurückkehrt.
+	// Pausiert, solange man tippt, ein Video läuft oder ein Formular zum Anlegen/Bearbeiten offen ist.
+	const REFRESH_MS = 15_000;
+	onMount(() => {
+		let running = false;
+		let last = Date.now();
+		const busy = () => {
+			const el = document.activeElement;
+			if (el && el.matches('input, textarea, select, [contenteditable="true"]')) return true;
+			if ([...document.querySelectorAll('video')].some((v) => !v.paused)) return true;
+			const path = page.url.pathname;
+			// Formular-Seiten und Videoanalyse nicht unter den Fingern neu laden
+			if (/\/(neu|bearbeiten)(\/|$)/.test(path) || /^\/videos\/(?!aufnahmen)[^/]+/.test(path))
+				return true;
+			return !!navigating.to;
+		};
+		const refresh = async (force = false) => {
+			if (running || document.hidden || !navigator.onLine) return;
+			if (!force && busy()) return;
+			running = true;
+			try {
+				await invalidateAll();
+			} catch {
+				// offline o. Ä. – beim nächsten Mal
+			} finally {
+				last = Date.now();
+				running = false;
+			}
+		};
+		const timer = setInterval(() => {
+			if (Date.now() - last >= REFRESH_MS) void refresh();
+		}, 5000);
+		// zurück in der App (anderer Tab, App aus dem Hintergrund, wieder online)
+		const onVisible = () => {
+			if (!document.hidden && Date.now() - last > 3000) void refresh();
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		window.addEventListener('focus', onVisible);
+		window.addEventListener('online', onVisible);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', onVisible);
+			window.removeEventListener('focus', onVisible);
+			window.removeEventListener('online', onVisible);
+		};
+	});
 
 	const isActive = (href: string) =>
 		page.url.pathname === href ||

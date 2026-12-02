@@ -718,7 +718,7 @@ export async function initRecordingUpload(
 	)
 		throw new UserError('Die Aufnahme ist leer oder zu groß.');
 	if (!fitsResolution(input.width, input.height) || !fitsFps(input.fps))
-		throw new UserError('Die Aufnahme überschreitet Full HD / 60 FPS.');
+		throw new UserError('Die Aufnahme überschreitet 4K / 60 FPS.');
 
 	const begun = await beginRecording(db, station, input, now);
 	if (!begun.accepted || !begun.recording)

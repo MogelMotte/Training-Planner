@@ -289,8 +289,9 @@
 			const full = frame === 'voll';
 			const video = {
 				...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' }),
-				width: { ideal: full ? 1440 : 1920 },
-				height: { ideal: 1080 },
+				// so hoch wie die Kamera kann (bis 4K)
+				width: { ideal: full ? 2880 : 3840 },
+				height: { ideal: 2160 },
 				aspectRatio: { ideal: full ? 4 / 3 : 16 / 9 },
 				frameRate: { ideal: 60, max: 60 },
 				// echtes Kamerabild statt vom Browser zugeschnitten/skaliert
@@ -475,7 +476,13 @@
 		try {
 			media = new MediaRecorder(stream, {
 				...(mime ? { mimeType: mime } : {}),
-				videoBitsPerSecond: 10_000_000
+				// Bitrate passend zur Auflösung: scharf genug zum Hineinzoomen
+				videoBitsPerSecond: Math.round(
+					Math.min(
+						40_000_000,
+						Math.max(8_000_000, videoMeta.width * videoMeta.height * (videoMeta.fps || 30) * 0.15)
+					)
+				)
 			});
 		} catch {
 			notify('Aufnahme konnte nicht gestartet werden.');

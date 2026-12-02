@@ -131,17 +131,17 @@ describe('Aufnahme starten und beenden', () => {
 				9750
 			)
 		).toEqual([]);
-		expect(r.tick(20_000)).toEqual([]);
+		expect(r.tick(12_000)).toEqual([]);
 		r.onSnapshot(
 			snap(
 				'FINISHED',
 				two(lane('FINISHED_WINNER', 3140, 5700), lane('FINISHED', 3180, 6400)),
 				9500
 			),
-			20_100
+			12_100
 		);
-		expect(r.tick(20_900)).toEqual([]); // Nachlauf
-		const [rec] = stops(r.tick(21_100));
+		expect(r.tick(12_900)).toEqual([]); // Nachlauf
+		const [rec] = stops(r.tick(13_100));
 		expect(rec).toMatchObject({ id: 'rec-1', endReason: 'finished', mode: 'training_classic' });
 		expect(rec.lanes.map((l) => [l.lane, l.status, l.timeMs, l.reactionMs])).toEqual([
 			[0, 'valid', 5700, 140],
@@ -194,12 +194,13 @@ describe('Aufnahme starten und beenden', () => {
 		expect(rec.lanes[0]).toMatchObject({ status: 'unfinished', reactionMs: 150, timeMs: null });
 	});
 
-	it('Zeitlimit: 40 s ab Kletterbeginn, gilt als Sturz, keine Zeit erfunden', () => {
+	it('Zeitlimit: höchstens 15 s ab Kletterbeginn, gilt als Sturz, keine Zeit erfunden', () => {
 		const r = recorder();
 		r.onSnapshot(snap('STARTING', [lane('READY_FOOT_DOWN'), lane('DISABLED')], 10), 0);
 		r.onSnapshot(snap('RUNNING', [lane('RUNNING', 3160), lane('DISABLED')], 3010), 3000);
-		expect(r.tick(42_900)).toEqual([]);
-		const [rec] = stops(r.tick(43_010));
+		r.setTimeoutMs(60_000); // mehr als 15 s geht nicht
+		expect(r.tick(17_900)).toEqual([]);
+		const [rec] = stops(r.tick(18_010));
 		expect(rec.endReason).toBe('timeout');
 		expect(rec.lanes[0]).toMatchObject({ status: 'fall', timeMs: null, reactionMs: 160 });
 	});

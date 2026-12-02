@@ -304,8 +304,8 @@
 			<Upload class="size-5" /> Video auswählen
 		</button>
 		<p class="text-xs text-muted">
-			Danach kannst du es zuschneiden. Wird auf deinem Gerät auf max. Full HD (1080p) und 60 FPS
-			optimiert. Höchstens
+			Danach kannst du es zuschneiden. Wird auf deinem Gerät auf max. 4K und 60 FPS optimiert.
+			Höchstens
 			{MAX_VIDEO_BYTES / 1024 / 1024} MB.
 		</p>
 	{/if}

@@ -16,7 +16,7 @@ export function videoProblem(info: Mp4Info): string | null {
 	if (info.video.codec !== 'avc1' && info.video.codec !== 'avc3')
 		return 'Das Video muss im Format H.264 (MP4) vorliegen.';
 	if (!fitsResolution(info.video.width, info.video.height))
-		return `Das Video ist zu groß (${info.video.width}×${info.video.height}). Erlaubt sind höchstens ${MAX_LONG_SIDE}×${MAX_SHORT_SIDE} (4K).`;
+		return `Das Video ist zu groß (${info.video.width}×${info.video.height}). Erlaubt sind höchstens ${MAX_LONG_SIDE}×${MAX_SHORT_SIDE} (Full HD).`;
 	if (info.video.fps !== null && !fitsFps(info.video.fps))
 		return `Das Video hat zu viele Bilder pro Sekunde (${Math.round(info.video.fps)}). Erlaubt sind höchstens ${MAX_FPS}.`;
 	if (info.audio && info.audio.codec !== 'mp4a') return 'Der Ton muss im Format AAC vorliegen.';

@@ -147,7 +147,7 @@ suspend fun uploadItem(
     try {
         if (!item.file.exists()) throw ApiException("Videodatei fehlt auf dem Gerät.", 400)
         var info = readVideoInfo(item.file)
-        // Größer als 4K / 60 FPS? Erst auf dem Handy verkleinern.
+        // Größer als Full HD / 60 FPS? Erst auf dem Handy verkleinern (sollte nicht mehr vorkommen).
         if (!VideoLimits.fits(info.width, info.height, info.fps)) {
             onProgress(-1f) // Anzeige: „Wird verkleinert …“
             val tmp = File(item.file.parentFile, "${item.id}.fullhd.mp4")

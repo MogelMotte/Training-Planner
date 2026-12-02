@@ -2,8 +2,10 @@
 	/**
 	 * „Mit Entlastung“: Schalter + Regler (1–20 kg) mit Schnellwahl.
 	 * Schreibt die Formularfelder `assist` ('1'/'0') und `assistKg`.
+	 * Die zuletzt eingestellte Entlastung wird gemerkt (nicht jedes Mal neu einstellen).
 	 */
 	import { ArrowUpFromLine } from '@lucide/svelte';
+	import { ASSIST_KEY } from '#lib/assist.ts';
 	import { assistColor, MAX_ASSIST_KG, MIN_ASSIST_KG } from '#lib/runs.ts';
 
 	let {
@@ -13,6 +15,16 @@
 	}: { enabled: boolean; kg: number; compact?: boolean } = $props();
 
 	const QUICK = [5, 10, 15, 20];
+
+	// Gewählte Entlastung merken
+	$effect(() => {
+		if (!enabled) return;
+		try {
+			localStorage.setItem(ASSIST_KEY, String(kg));
+		} catch {
+			// privater Modus o. Ä.
+		}
+	});
 	const color = $derived(assistColor(kg));
 </script>
 

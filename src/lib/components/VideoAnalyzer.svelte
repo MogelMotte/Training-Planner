@@ -190,6 +190,7 @@
 		return { x: x - r.left - rect.left, y: y - r.top - rect.top };
 	}
 
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- nur Gestenverfolgung, nicht für die Anzeige
 	const pointers = new Map<number, { x: number; y: number }>();
 	let pinch: {
 		dist: number;

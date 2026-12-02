@@ -96,10 +96,10 @@ describe('Video-Upload', () => {
 		await expect(initUpload(t.db, t.bucket, leo, init(ok))).rejects.toThrow(UserError);
 		await expect(initUpload(t.db, t.bucket, other, init(ok))).rejects.toThrow(UserError);
 		await expect(
-			initUpload(t.db, t.bucket, mia, init(ok, { sizeBytes: 500 * 1024 * 1024 }))
+			initUpload(t.db, t.bucket, mia, init(ok, { sizeBytes: 300 * 1024 * 1024 }))
 		).rejects.toThrow(/zu groß/);
 		await expect(
-			initUpload(t.db, t.bucket, mia, init(ok, { width: 4096, height: 2304 }))
+			initUpload(t.db, t.bucket, mia, init(ok, { width: 3840, height: 2160 }))
 		).rejects.toThrow(/Auflösung/);
 		await expect(initUpload(t.db, t.bucket, mia, init(ok, { fps: 120 }))).rejects.toThrow(/60/);
 		await expect(
@@ -143,8 +143,8 @@ describe('Video-Upload', () => {
 	});
 
 	it('lehnt zu große Videos nach dem Upload ab und löscht sie', async () => {
-		const big = fixture('big-2304p.mp4');
-		// Der Browser behauptet 1080p – die Kopfdaten verraten mehr als 4K
+		const big = fixture('big-1440p.mp4');
+		// Der Browser behauptet 1080p – die Kopfdaten verraten 1440p
 		const id = await uploadWhole(mia, big, { width: 1920, height: 1080 });
 		const key = (await getVideo(t.db, id))!.r2_key;
 		await expect(completeUpload(t.db, t.bucket, mia, id)).rejects.toThrow(/abgelehnt.*zu groß/);

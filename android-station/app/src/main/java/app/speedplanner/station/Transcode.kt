@@ -22,8 +22,8 @@ import kotlin.coroutines.resumeWithException
 
 /** Grenzen des Servers (wie src/lib/video/limits.ts der Web-App) */
 object VideoLimits {
-    const val MAX_LONG_SIDE = 1920
-    const val MAX_SHORT_SIDE = 1080
+    const val MAX_LONG_SIDE = 3840
+    const val MAX_SHORT_SIDE = 2160
     const val MAX_FPS = 60.0
     const val FPS_TOLERANCE = 0.6
 
@@ -44,7 +44,7 @@ object VideoLimits {
 }
 
 /**
- * Video auf Full HD / 60 FPS bringen (H.264-MP4, ohne Ton), falls es größer ist.
+ * Video auf höchstens 4K / 60 FPS bringen (H.264-MP4, ohne Ton), falls es größer ist.
  * Breite/Höhe sind die angezeigte Größe (also mit Drehung). Läuft komplett auf dem Handy.
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
@@ -80,7 +80,7 @@ suspend fun transcodeToLimits(
                     exportException: ExportException
                 ) {
                     if (cont.isActive) cont.resumeWithException(
-                        ApiException("Video konnte nicht auf Full HD gebracht werden: ${exportException.message}", 422)
+                        ApiException("Video konnte nicht verkleinert werden: ${exportException.message}", 422)
                     )
                 }
             })

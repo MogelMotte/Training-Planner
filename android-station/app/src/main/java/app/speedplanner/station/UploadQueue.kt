@@ -147,12 +147,12 @@ suspend fun uploadItem(
     try {
         if (!item.file.exists()) throw ApiException("Videodatei fehlt auf dem Gerät.", 400)
         var info = readVideoInfo(item.file)
-        // Größer als Full HD / 60 FPS (z. B. 1920×1440 bei 4:3)? Erst auf dem Handy verkleinern.
+        // Größer als 4K / 60 FPS? Erst auf dem Handy verkleinern.
         if (!VideoLimits.fits(info.width, info.height, info.fps)) {
-            onProgress(-1f) // Anzeige: „Wird auf Full HD gebracht …“
+            onProgress(-1f) // Anzeige: „Wird verkleinert …“
             val tmp = File(item.file.parentFile, "${item.id}.fullhd.mp4")
             transcodeToLimits(context, item.file, tmp, info.width, info.height, info.fps)
-            if (!tmp.exists() || tmp.length() == 0L) throw ApiException("Umwandeln auf Full HD fehlgeschlagen.", 422)
+            if (!tmp.exists() || tmp.length() == 0L) throw ApiException("Verkleinern fehlgeschlagen.", 422)
             item.file.delete()
             tmp.renameTo(item.file)
             info = readVideoInfo(item.file)

@@ -181,9 +181,15 @@ private fun CameraPreview(station: StationController, modifier: Modifier) {
                 @Suppress("DEPRECATION")
                 val pv = Preview.Builder().setTargetAspectRatio(ratio).build()
                 pv.setSurfaceProvider(previewView.surfaceProvider)
-                // Full HD (bzw. 1440×1080 bei 4:3), H.264-MP4 – so wie es der Server erwartet
+                // So hoch wie die Kamera kann (bis 4K), H.264-MP4, hohe Bitrate – scharf genug zum Hineinzoomen
                 val recorder = Recorder.Builder()
-                    .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityThan(Quality.FHD)))
+                    .setQualitySelector(
+                        QualitySelector.fromOrderedList(
+                            listOf(Quality.UHD, Quality.FHD, Quality.HD),
+                            FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)
+                        )
+                    )
+                    .setTargetVideoEncodingBitRate(30_000_000)
                     .setAspectRatio(ratio)
                     .build()
                 val vc = VideoCapture.withOutput(recorder)
@@ -560,8 +566,8 @@ private fun SettingsCard(station: StationController) {
         Slider(
             value = station.stopAfterS.toFloat(),
             onValueChange = { station.updateStopAfter(it.toInt()) },
-            valueRange = 3f..40f,
-            steps = 36
+            valueRange = 3f..15f,
+            steps = 11
         )
         Text(
             "Kletterzeit ab dem Startsignal. Wer dann noch klettert, wird als Sturz gewertet.",
@@ -612,7 +618,7 @@ private fun UploadsCard(station: StationController) {
                     Text(clock.format(Date(q.recording.startedAt)), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text(
                         when {
-                            station.uploadingId == q.id && station.uploadProgress < 0f -> "Wird auf Full HD gebracht …"
+                            station.uploadingId == q.id && station.uploadProgress < 0f -> "Wird verkleinert …"
                             station.uploadingId == q.id -> "Hochladen ${(station.uploadProgress * 100).toInt()} %"
                             q.state == "fehler" -> "Fehler"
                             q.state == "verworfen" -> "Verworfen"

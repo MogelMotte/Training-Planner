@@ -31,7 +31,8 @@ class RaceRecorder(
 ) {
     companion object {
         const val POST_ROLL_MS = 1000L
-        const val CLIMB_TIMEOUT_MS = 40_000L
+        /** Längste Aufnahme: spätestens 15 s nach Kletterbeginn (einstellbar 3–15 s) */
+        const val CLIMB_TIMEOUT_MS = 15_000L
         /** Ab so viel Rückstand gilt ein kleinerer Timer als neues Rennen (sonst Messrauschen) */
         const val TIMER_RESET_MS = 4000L
         private val ACTIVE = setOf("STARTING", "RUNNING")

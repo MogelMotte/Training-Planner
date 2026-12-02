@@ -38,7 +38,7 @@ Mit einem festen Signaturschlüssel entfällt das. Dazu einmalig zwei Repository
 
 ## Technik
 
-- Kotlin, Jetpack Compose, CameraX (Video H.264/MP4, Full HD bzw. 1440×1080 bei 4:3, Zoom über
+- Kotlin, Jetpack Compose, CameraX (Video H.264/MP4, so hoch wie die Kamera kann bis 4K, 30 Mbit/s, Zoom über
   `setZoomRatio`, also auch unter 1×)
 - Bluetooth LE: liest nur `RaceFullState` und `SystemInfo`. Steuerbefehle oder Einstellungen werden
   nie geschrieben.

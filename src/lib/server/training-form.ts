@@ -11,6 +11,7 @@ import {
 	type ExerciseInput,
 	type TrainingInput
 } from './repo/events.ts';
+import { listPresets } from './repo/presets.ts';
 import { listConnectedAthletes, listMyGroups } from './repo/team.ts';
 import type { User } from './repo/users.ts';
 
@@ -83,13 +84,14 @@ export async function trainingFormOptions(
 	coach: User,
 	usedExerciseIds: string[] = []
 ) {
-	const [audience, exercises, defaults] = await Promise.all([
+	const [audience, exercises, defaults, presets] = await Promise.all([
 		// Athlet:innen planen nur für sich selbst
 		coach.role === 'coach' ? audienceOptions(db, coach) : { groups: [], connected: [] },
 		listExercises(db, coach.id, usedExerciseIds),
-		lastExerciseValues(db, coach.id)
+		lastExerciseValues(db, coach.id),
+		listPresets(db, coach.id)
 	]);
-	return { ...audience, exercises, defaults };
+	return { ...audience, exercises, defaults, presets };
 }
 
 type Audience = Awaited<ReturnType<typeof audienceOptions>>;

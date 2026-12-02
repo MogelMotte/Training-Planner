@@ -30,6 +30,7 @@
 			exercises={data.exercises}
 			defaults={data.defaults}
 			presets={data.presets}
+			wallPresets={data.wallPresets}
 			error={form?.message}
 			cancelHref="/kalender?datum={data.values.date}"
 			selfOnly={data.selfOnly}

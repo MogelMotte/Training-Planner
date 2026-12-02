@@ -5,6 +5,7 @@
 	import { CATEGORIES, CATEGORY_KEYS } from '#lib/categories.ts';
 	import { addDays, isISODate } from '#lib/dates.ts';
 	import type { ExerciseRow, TrainingValues } from '#lib/training.ts';
+	import { wallPlanText, type WallItem } from '#lib/wall-plan.ts';
 	import FormError from './FormError.svelte';
 
 	interface Option {
@@ -22,7 +23,8 @@
 		error,
 		cancelHref,
 		selfOnly = false,
-		presets = []
+		presets = [],
+		wallPresets = []
 	}: {
 		mode: 'create' | 'edit';
 		values: TrainingValues;
@@ -37,7 +39,24 @@
 		selfOnly?: boolean;
 		/** eigene Kraft-Vorlagen (z. B. „Kraft 1“) */
 		presets?: { id: string; name: string; exercises: ExerciseRow[] }[];
+		/** eigene Wand-Vorlagen (Läufe, Starts, Parts) */
+		wallPresets?: { id: string; name: string; items: WallItem[] }[];
 	} = $props();
+
+	/** Wand-Vorlage übernehmen: Bausteine als Text in den Trainingsplan */
+	let wallPresetId = $state<string | null>(null);
+	function applyWallPreset(p: { id: string; name: string; items: WallItem[] }) {
+		const text = wallPlanText(p.items);
+		if (
+			v.plan.trim() &&
+			v.plan.trim() !== text &&
+			!confirm(`Trainingsplan durch „${p.name}“ ersetzen?`)
+		)
+			return;
+		v.plan = text;
+		if (!v.title.trim()) v.title = p.name;
+		wallPresetId = p.id;
+	}
 
 	// Formularzustand (startet mit den übergebenen Werten)
 	// svelte-ignore state_referenced_locally
@@ -620,6 +639,39 @@
 				<Plus class="size-5" /> Übung hinzufügen
 			</button>
 		</fieldset>
+	{/if}
+
+	<!-- Wand: Vorlagen aus der Trainingsplanung -->
+	{#if v.category === 'wand'}
+		<div class="flex flex-col gap-2 rounded-xl border border-border bg-surface-2 p-3">
+			<div class="flex items-center justify-between gap-2">
+				<span class="text-sm font-semibold">Wand-Vorlagen</span>
+				<a href="/planung?art=wand" class="text-xs font-semibold text-muted hover:text-text">
+					Verwalten
+				</a>
+			</div>
+			{#if wallPresets.length}
+				<div class="flex flex-wrap gap-2">
+					{#each wallPresets as p (p.id)}
+						<button
+							type="button"
+							class="rounded-full border px-3 py-1.5 text-sm font-semibold transition {wallPresetId ===
+							p.id
+								? 'border-accent bg-accent/15 text-accent'
+								: 'border-border bg-surface text-text'}"
+							onclick={() => applyWallPreset(p)}
+						>
+							{p.name}
+						</button>
+					{/each}
+				</div>
+			{:else}
+				<p class="text-xs text-muted">
+					Noch keine Wand-Vorlagen. Unter <a href="/planung?art=wand" class="underline">Planung</a>
+					stellst du Pläne aus Läufen, Starts und Parts zusammen.
+				</p>
+			{/if}
+		</div>
 	{/if}
 
 	<div>

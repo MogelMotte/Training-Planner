@@ -16,6 +16,8 @@ import {
 	trainingFormOptions
 } from '#lib/server/training-form.ts';
 import type { TrainingValues } from '#lib/training.ts';
+import { getOwnPreset } from '#lib/server/repo/presets.ts';
+import { wallPlanText } from '#lib/wall-plan.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
@@ -66,7 +68,25 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			weightKg: e.weight_kg
 		}))
 	};
-	return { ...options, values, isCopy: !!copy, selfOnly: coach.role !== 'coach' };
+	// „Training damit planen“ aus der Trainingsplanung: Vorlage übernehmen
+	const presetId = url.searchParams.get('vorlage');
+	const vorlage = presetId && !copy ? await getOwnPreset(database, coach.id, presetId) : null;
+	if (vorlage?.kind === 'kraft' && vorlage.exercises) {
+		values.category = 'kraft';
+		values.exercises = vorlage.exercises;
+		values.title ||= vorlage.name;
+	} else if (vorlage?.kind === 'wand' && vorlage.items) {
+		values.category = 'wand';
+		values.plan = wallPlanText(vorlage.items);
+		values.title ||= vorlage.name;
+	}
+	return {
+		...options,
+		values,
+		isCopy: !!copy,
+		selfOnly: coach.role !== 'coach',
+		presetId: vorlage?.id ?? null
+	};
 };
 
 export const actions: Actions = {

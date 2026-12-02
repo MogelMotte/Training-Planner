@@ -21,7 +21,8 @@
 		defaults = {},
 		error,
 		cancelHref,
-		selfOnly = false
+		selfOnly = false,
+		presets = []
 	}: {
 		mode: 'create' | 'edit';
 		values: TrainingValues;
@@ -34,6 +35,8 @@
 		cancelHref: string;
 		/** Athlet:in plant für sich selbst – keine Auswahl „Für wen?“ */
 		selfOnly?: boolean;
+		/** eigene Kraft-Vorlagen (z. B. „Kraft 1“) */
+		presets?: { id: string; name: string; exercises: ExerciseRow[] }[];
 	} = $props();
 
 	// Formularzustand (startet mit den übergebenen Werten)
@@ -95,6 +98,89 @@
 	}
 
 	const isKraft = $derived(v.category === 'kraft');
+
+	// --- Kraft-Vorlagen (selbst angelegt) ---------------------------------------------
+	// svelte-ignore state_referenced_locally
+	let myPresets = $state([...presets]);
+	let presetId = $state<string | null>(null);
+	let presetName = $state('');
+	let presetMsg = $state<{ ok: boolean; text: string } | null>(null);
+	let presetBusy = $state(false);
+	let managePresets = $state(false);
+	const activePreset = $derived(myPresets.find((p) => p.id === presetId) ?? null);
+
+	/** Vorlage übernehmen: Übungen, Sätze, Wiederholungen, Pausen und Gewichte */
+	function applyPreset(p: (typeof myPresets)[number]) {
+		if (
+			rows.length &&
+			presetId !== p.id &&
+			!confirm(`Übungen durch die Vorlage „${p.name}“ ersetzen?`)
+		)
+			return;
+		const known = new Set(library.map((e) => e.id));
+		rows = p.exercises
+			.filter((e) => known.has(e.exerciseId))
+			.map((e) => ({ ...e, key: nextKey++, restUnit: unitFor(e.restSeconds) }));
+		if (!v.title.trim()) v.title = p.name;
+		presetId = p.id;
+		presetName = p.name;
+		presetMsg = null;
+	}
+
+	async function savePreset(asNew: boolean) {
+		presetMsg = null;
+		const name = presetName.trim() || v.title.trim();
+		if (!name) {
+			presetMsg = { ok: false, text: 'Bitte gib der Vorlage einen Namen, z. B. „Kraft 1“.' };
+			return;
+		}
+		presetBusy = true;
+		try {
+			const res = await fetch('/api/kraft-vorlagen', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					id: asNew ? null : presetId,
+					name,
+					exercises: JSON.parse(exercisesJson) as unknown
+				})
+			});
+			const body: { id?: string; name?: string; exercises?: ExerciseRow[]; message?: string } =
+				await res.json();
+			if (!res.ok || !body.id) {
+				presetMsg = { ok: false, text: body.message ?? 'Konnte nicht gespeichert werden.' };
+				return;
+			}
+			const saved = { id: body.id, name: body.name!, exercises: body.exercises ?? [] };
+			myPresets = [...myPresets.filter((p) => p.id !== saved.id), saved].sort((a, b) =>
+				a.name.localeCompare(b.name, 'de')
+			);
+			presetId = saved.id;
+			presetName = saved.name;
+			presetMsg = {
+				ok: true,
+				text: asNew
+					? `Vorlage „${saved.name}“ gespeichert.`
+					: `Vorlage „${saved.name}“ aktualisiert.`
+			};
+		} catch {
+			presetMsg = { ok: false, text: 'Keine Verbindung – bitte nochmal versuchen.' };
+		} finally {
+			presetBusy = false;
+		}
+	}
+
+	async function removePreset(p: (typeof myPresets)[number]) {
+		if (!confirm(`Vorlage „${p.name}“ löschen?`)) return;
+		const res = await fetch(`/api/kraft-vorlagen/${p.id}`, { method: 'DELETE' }).catch(() => null);
+		if (!res?.ok) {
+			presetMsg = { ok: false, text: 'Konnte nicht gelöscht werden.' };
+			return;
+		}
+		myPresets = myPresets.filter((x) => x.id !== p.id);
+		if (presetId === p.id) presetId = null;
+		if (!myPresets.length) managePresets = false;
+	}
 
 	function addRow() {
 		const last = rows.at(-1);
@@ -275,9 +361,95 @@
 
 	<!-- Kraft: Übungen -->
 	{#if isKraft}
-		<fieldset class="flex flex-col gap-2">
+		<fieldset class="flex min-w-0 flex-col gap-2">
 			<legend class="label">Übungen</legend>
 			<input type="hidden" name="exercises" value={exercisesJson} />
+
+			<!-- Vorlagen: antippen = Übungen übernehmen -->
+			<div class="flex flex-col gap-2 rounded-xl border border-border bg-surface-2 p-3">
+				<div class="flex items-center justify-between gap-2">
+					<span class="text-sm font-semibold">Vorlagen</span>
+					{#if myPresets.length}
+						<button
+							type="button"
+							class="text-xs font-semibold text-muted hover:text-text"
+							onclick={() => (managePresets = !managePresets)}
+						>
+							{managePresets ? 'Fertig' : 'Bearbeiten'}
+						</button>
+					{/if}
+				</div>
+				{#if myPresets.length}
+					<div class="flex flex-wrap gap-2">
+						{#each myPresets as p (p.id)}
+							<span
+								class="flex items-center rounded-full border text-sm font-semibold transition {presetId ===
+								p.id
+									? 'border-accent bg-accent/15 text-accent'
+									: 'border-border bg-surface text-text'}"
+							>
+								<button
+									type="button"
+									class="px-3 py-1.5"
+									onclick={() => applyPreset(p)}
+									title="{p.exercises.length} Übungen übernehmen"
+								>
+									{p.name}
+								</button>
+								{#if managePresets}
+									<button
+										type="button"
+										class="-ml-1 grid size-7 place-items-center rounded-full text-danger hover:bg-danger/10"
+										aria-label="Vorlage {p.name} löschen"
+										onclick={() => removePreset(p)}
+									>
+										<X class="size-4" />
+									</button>
+								{/if}
+							</span>
+						{/each}
+					</div>
+				{:else}
+					<p class="text-xs text-muted">
+						Noch keine Vorlagen. Stell unten Übungen zusammen und speichere sie als Vorlage – z. B.
+						„Kraft 1“. Beim nächsten Mal reicht ein Tipp.
+					</p>
+				{/if}
+
+				{#if rows.length}
+					<div class="flex flex-col gap-2 border-t border-border pt-2">
+						<input
+							class="input min-h-10 w-full py-1 text-sm"
+							placeholder="Name der Vorlage, z. B. Kraft 1"
+							maxlength="40"
+							bind:value={presetName}
+						/>
+						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+							{#if activePreset}
+								<button
+									type="button"
+									class="btn-secondary min-h-10 min-w-0 px-3 text-sm"
+									disabled={presetBusy}
+									onclick={() => savePreset(false)}
+								>
+									„{activePreset.name}“ aktualisieren
+								</button>
+							{/if}
+							<button
+								type="button"
+								class="btn-secondary min-h-10 min-w-0 px-3 text-sm"
+								disabled={presetBusy}
+								onclick={() => savePreset(true)}
+							>
+								Als neue Vorlage speichern
+							</button>
+						</div>
+					</div>
+				{/if}
+				{#if presetMsg}
+					<p class="text-xs {presetMsg.ok ? 'text-success' : 'text-danger'}">{presetMsg.text}</p>
+				{/if}
+			</div>
 			{#each rows as row, i (row.key)}
 				<div class="rounded-xl border border-border bg-surface-2 p-3">
 					<div class="mb-2 flex items-center gap-2">

@@ -24,6 +24,7 @@
 			connected={data.connected}
 			exercises={data.exercises}
 			defaults={data.defaults}
+			presets={data.presets}
 			error={form?.message}
 			cancelHref="/einheit/{data.id}"
 			selfOnly={data.selfOnly}

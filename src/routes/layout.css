@@ -116,3 +116,28 @@ body {
 @utility label {
 	@apply mb-1 block text-sm font-medium text-muted;
 }
+
+/* Löschen-Modus der Videogalerie: Kacheln wackeln wie Apps auf dem iPhone */
+@keyframes wiggle {
+	0%,
+	100% {
+		transform: rotate(-1.3deg);
+	}
+	50% {
+		transform: rotate(1.3deg);
+	}
+}
+.wiggle {
+	animation: wiggle 0.28s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.wiggle {
+		animation: none;
+	}
+}
+/* langes Drücken: kein Browser-Menü („Bild sichern“, „Link öffnen“ …) */
+.no-callout {
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}

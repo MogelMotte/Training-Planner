@@ -33,7 +33,28 @@
 	const active = $derived(!!(data.filters.athleteId || data.filters.from || data.filters.to));
 	let kind = $state<VideoKind>('alle');
 	let section = $state<string | null>(null);
-	const shown = $derived(filterByKind(data.videos, kind, section));
+	// Löschen-Modus: lange auf ein Video drücken → Kacheln wackeln, × löscht
+	let editing = $state(false);
+	let removed = $state<string[]>([]);
+	let deleteError = $state<string | null>(null);
+	const visible = $derived(data.videos.filter((v) => !removed.includes(v.id)));
+
+	async function removeVideo(id: string) {
+		if (!confirm('Video wirklich löschen? Das lässt sich nicht rückgängig machen.')) return;
+		deleteError = null;
+		removed = [...removed, id];
+		const res = await fetch(`/api/videos/${id}`, { method: 'DELETE' }).catch(() => null);
+		if (!res?.ok) {
+			removed = removed.filter((x) => x !== id);
+			const body = (await res?.json().catch(() => null)) as { message?: string } | null;
+			deleteError = body?.message ?? 'Video konnte nicht gelöscht werden.';
+			return;
+		}
+		await invalidateAll();
+		if (!visible.some((v) => v.can_delete)) editing = false;
+	}
+
+	const shown = $derived(filterByKind(visible, kind, section));
 	const byTraining = $derived(groupByTraining(shown));
 	const byAthlete = $derived(groupByAthlete(shown));
 	let sort = $state<VideoSort>('gruppiert');
@@ -43,13 +64,44 @@
 
 <svelte:head><title>Videos · Speed Planner</title></svelte:head>
 
+<svelte:window onkeydown={(e: KeyboardEvent) => e.key === 'Escape' && (editing = false)} />
+
+{#if editing}
+	<!-- Löschen-Modus: oben fest, solange die Kacheln wackeln -->
+	<div
+		class="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 md:bottom-6"
+		data-pause-refresh
+	>
+		<div
+			class="flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-text px-4 py-3 text-bg shadow-xl"
+		>
+			<span class="text-sm font-semibold">
+				{deleteError ?? 'Tipp auf × zum Löschen'}
+			</span>
+			<button
+				class="rounded-full bg-accent px-4 py-1.5 text-sm font-bold text-accent-contrast"
+				onclick={() => (editing = false)}
+			>
+				Fertig
+			</button>
+		</div>
+	</div>
+{/if}
+
 <PageHeader
 	title="Videos"
 	subtitle="{data.videos.length} Video{data.videos.length === 1 ? '' : 's'}"
 />
 
 <PullToRefresh onRefresh={() => invalidateAll()}>
-	<div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 md:px-8">
+	<!-- Tipp neben die Kacheln beendet den Löschen-Modus -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div
+		class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 md:px-8"
+		onclick={(e) => {
+			if (editing && !(e.target as HTMLElement).closest('a, button')) editing = false;
+		}}
+	>
 		<!-- Kamera-Station: offene Aufnahmen bzw. aktive Verbindung -->
 		{#if data.openRecordings || data.stationConnected}
 			<a
@@ -164,6 +216,10 @@
 						run={runInfo(v)}
 						part={partInfo(v)}
 						highlight={v.is_mine}
+						{editing}
+						canDelete={v.can_delete}
+						onLongPress={() => (editing = true)}
+						onDelete={() => removeVideo(v.id)}
 					/>
 				{/each}
 			</div>
@@ -190,6 +246,10 @@
 								run={runInfo(v)}
 								part={partInfo(v)}
 								highlight={v.is_mine}
+								{editing}
+								canDelete={v.can_delete}
+								onLongPress={() => (editing = true)}
+								onDelete={() => removeVideo(v.id)}
 							/>
 						{/each}
 					</div>
@@ -214,6 +274,10 @@
 								meta={v.event_label}
 								run={runInfo(v)}
 								part={partInfo(v)}
+								{editing}
+								canDelete={v.can_delete}
+								onLongPress={() => (editing = true)}
+								onDelete={() => removeVideo(v.id)}
 							/>
 						{/each}
 					</div>

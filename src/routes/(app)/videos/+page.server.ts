@@ -3,6 +3,7 @@ import { isISODate } from '#lib/dates.ts';
 import { db } from '#lib/server/env.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { countOpenRecordings, myConnections } from '#lib/server/repo/stations.ts';
+import { listConnectedAthletes } from '#lib/server/repo/team.ts';
 import { listVisibleVideos } from '#lib/server/repo/videos.ts';
 import { runLabelLong } from '#lib/video/labels.ts';
 import type { PageServerLoad } from './$types';
@@ -25,10 +26,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		athleteId || from || to
 			? await listVisibleVideos(database, user, { athleteId, from, to })
 			: all.slice(0, 300);
-	const [openRecordings, connections] = await Promise.all([
+	const [openRecordings, connections, myAthletes] = await Promise.all([
 		countOpenRecordings(database, user),
-		myConnections(database, user)
+		myConnections(database, user),
+		user.role === 'coach' ? listConnectedAthletes(database, user.id) : Promise.resolve([])
 	]);
+	// Löschen dürfen: wer hochgeladen hat, die Person im Video und ihre Coaches (wie beim Server)
+	const coached = new Set(myAthletes.map((a) => a.id));
+	const canDelete = (v: { uploaded_by: string; athlete_id: string }) =>
+		v.uploaded_by === user.id || v.athlete_id === user.id || coached.has(v.athlete_id);
 	return {
 		openRecordings,
 		stationConnected: connections.length > 0,
@@ -64,7 +70,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			part_number: v.part_number,
 			part_section: v.part_section,
 			part_time_ms: v.part_time_ms,
-			is_mine: v.athlete_id === user.id
+			is_mine: v.athlete_id === user.id,
+			can_delete: canDelete(v)
 		}))
 	};
 };

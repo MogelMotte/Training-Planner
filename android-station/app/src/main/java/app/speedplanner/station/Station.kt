@@ -54,7 +54,7 @@ class StationController(private val context: Context, private val scope: Corouti
     var uploadProgress by mutableFloatStateOf(0f)
     var now by mutableLongStateOf(System.currentTimeMillis())
 
-    var stopAfterS by mutableIntStateOf(prefs.getInt("stopAfter", 40))
+    var stopAfterS by mutableIntStateOf(prefs.getInt("stopAfter", 15).coerceIn(3, 15))
         private set
     var simulation by mutableStateOf(prefs.getBoolean("simulation", false))
         private set
@@ -136,7 +136,7 @@ class StationController(private val context: Context, private val scope: Corouti
     // --- Einstellungen -----------------------------------------------------------------
 
     fun updateStopAfter(seconds: Int) {
-        stopAfterS = seconds.coerceIn(3, 40)
+        stopAfterS = seconds.coerceIn(3, 15)
         recorder.setTimeoutMs(stopAfterS * 1000L)
         prefs.edit().putInt("stopAfter", stopAfterS).apply()
     }

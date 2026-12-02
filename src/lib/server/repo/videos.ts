@@ -4,7 +4,7 @@
  *
  * Grenzen werden dreifach durchgesetzt:
  * 1. vor dem Upload anhand der Angaben des Browsers,
- * 2. während des Uploads (Byte-Zähler, nie mehr als angekündigt und nie mehr als 400 MB),
+ * 2. während des Uploads (Byte-Zähler, nie mehr als angekündigt und nie mehr als 200 MB),
  * 3. nach dem Upload anhand der echten MP4-Kopfdaten – sonst wird die Datei gelöscht.
  */
 import {
@@ -144,7 +144,7 @@ export async function initUpload(db: D1Database, bucket: R2Bucket, user: User, i
 			`Das Video ist zu groß (${Math.round(input.sizeBytes / 1024 / 1024)} MB). Erlaubt sind höchstens ${MAX_VIDEO_BYTES / 1024 / 1024} MB.`
 		);
 	if (!fitsResolution(input.width, input.height))
-		throw new UserError('Die Auflösung ist zu hoch. Erlaubt ist höchstens 4K (2160p).');
+		throw new UserError('Die Auflösung ist zu hoch. Erlaubt ist höchstens Full HD (1080p).');
 	if (!fitsFps(input.fps)) throw new UserError('Das Video hat mehr als 60 Bilder pro Sekunde.');
 	if (input.runId && (input.partId || input.partSection))
 		throw new UserError('Ein Video gehört entweder zu einem Run oder zu einem Part.');

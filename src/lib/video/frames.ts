@@ -44,7 +44,7 @@ export async function decodeFrames(
 		const estimated = duration * (stats.averagePacketRate || 60);
 		// Speicher im Rahmen halten: lange Videos etwas kleiner. Kurze Videos (z. B. ein Lauf von
 		// der Kamera-Station) in hoher Auflösung, damit man in der Analyse hineinzoomen kann.
-		const maxSide = estimated > 1800 ? 960 : estimated > 1000 ? 1280 : 1600;
+		const maxSide = estimated > 1500 ? 960 : estimated > 900 ? 1280 : 1440;
 		const w = track.displayWidth;
 		const h = track.displayHeight;
 		const scale = Math.min(1, maxSide / Math.max(w, h));
@@ -58,7 +58,9 @@ export async function decodeFrames(
 		/** undefined = noch in Arbeit, null = erledigt/fehlgeschlagen */
 		const slots: (Frame | null | undefined)[] = [];
 		const inFlight = new Set<Promise<void>>();
-		const PARALLEL = 4;
+		// Große Videos (z. B. 4K) brauchen pro Bild viel Speicher – dann weniger gleichzeitig,
+		// sonst bricht Safari auf dem iPhone die Seite ab („A problem repeatedly occurred“)
+		const PARALLEL = w * h > 2_400_000 ? 1 : 3;
 		let n = 0;
 		let lastReport = 0;
 		let published = 0;

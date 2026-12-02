@@ -40,7 +40,7 @@ describe('MP4-Kopfdaten', () => {
 	});
 
 	it('lehnt zu große Auflösung und zu hohe FPS ab', async () => {
-		expect(videoProblem(await info('big-2304p.mp4'))).toMatch(/zu groß/);
+		expect(videoProblem(await info('big-1440p.mp4'))).toMatch(/zu groß/);
 		expect(videoProblem(await info('fps120.mp4'))).toMatch(/Bilder pro Sekunde/);
 	});
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { ChevronDown, Trophy, Video } from '@lucide/svelte';
 	import FormError from './FormError.svelte';
 	import {
@@ -13,6 +13,7 @@
 		type RunStatus
 	} from '#lib/runs.ts';
 	import AssistPicker from './AssistPicker.svelte';
+	import { savedAssistKg } from '#lib/assist.ts';
 
 	interface Run {
 		id: string;
@@ -54,7 +55,11 @@
 	let showMore = $state(false);
 	// Entlastung bleibt nach dem Speichern an – im Wintertraining läuft man oft mehrere Runs damit
 	let assist = $state(false);
+	// zuletzt eingestellte Entlastung vorauswählen
 	let assistKg = $state(10);
+	onMount(() => {
+		assistKg = savedAssistKg(assistKg);
+	});
 	let saving = $state(false);
 	let timeInput = $state<HTMLInputElement | null>(null);
 	let reactionInput = $state<HTMLInputElement | null>(null);

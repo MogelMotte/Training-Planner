@@ -168,22 +168,25 @@ private fun CameraPreview(station: StationController, modifier: Modifier) {
         }
     }
     var preview by remember { mutableStateOf<Preview?>(null) }
-    val full = station.fullSensor
 
-    DisposableEffect(full, lifecycleOwner) {
+    DisposableEffect(lifecycleOwner) {
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
         future.addListener({
             try {
                 val p = future.get()
                 provider = p
-                val ratio = if (full) AspectRatio.RATIO_4_3 else AspectRatio.RATIO_16_9
+                // Immer 16:9 in echtem Full HD (1920×1080): genau das, was der Server annimmt –
+                // kein Umrechnen auf dem Handy, also volle Schärfe und schneller Upload.
+                // (4:3 lieferte beim Pixel 1920×1440, das musste umgerechnet werden und wurde unscharf.)
+                val ratio = AspectRatio.RATIO_16_9
                 @Suppress("DEPRECATION")
                 val pv = Preview.Builder().setTargetAspectRatio(ratio).build()
                 pv.setSurfaceProvider(previewView.surfaceProvider)
-                // Full HD (bzw. 1440×1080 bei 4:3), H.264-MP4 – so wie es der Server erwartet
+                // H.264-MP4 mit hoher Bitrate – scharf genug zum Hineinzoomen in der Analyse
                 val recorder = Recorder.Builder()
                     .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityThan(Quality.FHD)))
+                    .setTargetVideoEncodingBitRate(16_000_000)
                     .setAspectRatio(ratio)
                     .build()
                 val vc = VideoCapture.withOutput(recorder)
@@ -560,22 +563,18 @@ private fun SettingsCard(station: StationController) {
         Slider(
             value = station.stopAfterS.toFloat(),
             onValueChange = { station.updateStopAfter(it.toInt()) },
-            valueRange = 3f..40f,
-            steps = 36
+            valueRange = 3f..15f,
+            steps = 11
         )
         Text(
             "Kletterzeit ab dem Startsignal. Wer dann noch klettert, wird als Sturz gewertet.",
             color = Muted, fontSize = 11.sp
         )
-        Text("Bildausschnitt", color = Muted, fontSize = 13.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val full = station.fullSensor
-            if (full) Button(onClick = {}) { Text("Ganzer Sensor (4:3)") }
-            else OutlinedButton(onClick = { station.updateFullSensor(true) }, enabled = !station.recording) { Text("4:3") }
-            if (!full) Button(onClick = {}) { Text("Breit (16:9)") }
-            else OutlinedButton(onClick = { station.updateFullSensor(false) }, enabled = !station.recording) { Text("16:9") }
-        }
-        Text("Zoomen: mit zwei Fingern im Bild oder unten auf die Zoomstufe tippen.", color = Muted, fontSize = 11.sp)
+        Text(
+            "Aufnahme in Full HD (1920×1080). Mehr Bild: auf 0,7× zoomen (Weitwinkel) – mit zwei Fingern " +
+                "im Bild oder unten auf die Zoomstufe tippen.",
+            color = Muted, fontSize = 11.sp
+        )
 
         var showMore by remember { mutableStateOf(false) }
         TextButton(onClick = { showMore = !showMore }) { Text(if (showMore) "Weniger" else "Weitere Einstellungen") }
@@ -612,7 +611,7 @@ private fun UploadsCard(station: StationController) {
                     Text(clock.format(Date(q.recording.startedAt)), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text(
                         when {
-                            station.uploadingId == q.id && station.uploadProgress < 0f -> "Wird auf Full HD gebracht …"
+                            station.uploadingId == q.id && station.uploadProgress < 0f -> "Wird verkleinert …"
                             station.uploadingId == q.id -> "Hochladen ${(station.uploadProgress * 100).toInt()} %"
                             q.state == "fehler" -> "Fehler"
                             q.state == "verworfen" -> "Verworfen"

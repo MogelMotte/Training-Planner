@@ -58,9 +58,9 @@ class StationLogicTest {
     fun zweiBahnenMitNachlauf() {
         val r = rec()
         assertEquals(1, starts(r.onSnapshot(snap("STARTING", listOf(laneBytes("READY_FOOT_DOWN"), laneBytes("READY_FOOT_DOWN")), 50), 1000)).size)
-        r.onSnapshot(snap("FINISHED", listOf(laneBytes("FINISHED_WINNER", 3140, 5700), laneBytes("FINISHED", 3180, 6400)), 9500), 20_100)
-        assertTrue(r.tick(20_900).isEmpty())
-        val done = stops(r.tick(21_100)).single()
+        r.onSnapshot(snap("FINISHED", listOf(laneBytes("FINISHED_WINNER", 3140, 5700), laneBytes("FINISHED", 3180, 6400)), 9500), 12_100)
+        assertTrue(r.tick(12_900).isEmpty())
+        val done = stops(r.tick(13_100)).single()
         assertEquals(EndReason.FINISHED, done.endReason)
         assertEquals(listOf(5700L, 6400L), done.lanes.map { it.timeMs })
         assertEquals(listOf(140L, 180L), done.lanes.map { it.reactionMs })

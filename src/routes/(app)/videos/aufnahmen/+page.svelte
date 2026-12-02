@@ -153,13 +153,15 @@
 						<li class="flex items-center justify-between gap-3 rounded-xl bg-surface-2 p-3">
 							<div class="min-w-0">
 								<p class="truncate font-semibold">
-									{c.kind === 'group' ? `Gruppe ${c.group_name ?? ''}` : 'Einzeln'}
+									{c.kind === 'group'
+										? `Alle im Training${c.group_name ? ` · ${c.group_name}` : ''}`
+										: 'Einzeln'}
 								</p>
 								<p class="truncate text-xs text-muted">
 									{c.event_title || 'Training'} · bis {clock.format(c.expires_at)}
 								</p>
 							</div>
-							{#if c.kind === 'athlete' ? c.athlete_id === data.user.id : isCoach}
+							{#if c.kind === 'athlete' ? c.athlete_id === data.user.id : isCoach || c.joined_by === data.user.id}
 								<form method="POST" action="?/leave" use:enhance={submit}>
 									<input type="hidden" name="id" value={c.id} />
 									<button class="btn-secondary flex items-center gap-1.5 text-sm">

@@ -413,7 +413,7 @@ private fun JoinCard(station: StationController) {
     Card {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Verbinden", fontWeight = FontWeight.Bold)
-            Text("${station.status?.athletes ?: 0} einzeln · ${station.status?.groups ?: 0} Gr.", color = Muted, fontSize = 13.sp)
+            Text("${station.status?.athletes ?: 0} einzeln · ${station.status?.groups ?: 0} Tr.", color = Muted, fontSize = 13.sp)
         }
         val token = station.status?.joinToken
         if (!token.isNullOrBlank()) {
@@ -421,7 +421,11 @@ private fun JoinCard(station: StationController) {
             val qr = remember(url) { qrBitmap(url) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Image(qr, contentDescription = "QR-Code zum Verbinden", modifier = Modifier.size(150.dp).clip(RoundedCornerShape(10.dp)))
-                Text("Mit dem Handy scannen und anmelden. Der Code wechselt alle paar Minuten.", color = Muted, fontSize = 12.sp)
+                Text(
+                    "Eine Person scannt und wählt „Alle im Training“ – dann bekommen alle Teilnehmenden " +
+                        "die Videos. Der Code wechselt alle paar Minuten.",
+                    color = Muted, fontSize = 12.sp
+                )
             }
         } else {
             Text(station.statusError ?: "Code wird geladen …", color = Muted, fontSize = 13.sp)
@@ -443,7 +447,7 @@ private fun ChecklistCard(station: StationController) {
         val s = station.status
         Check(
             station.statusFresh && station.participants > 0,
-            if (station.participants > 0) "${s?.athletes ?: 0} einzeln · ${s?.groups ?: 0} Gruppen verbunden"
+            if (station.participants > 0) "${s?.athletes ?: 0} einzeln · ${s?.groups ?: 0} Training(s) (alle) verbunden"
             else "Niemand verbunden – QR-Code scannen"
         )
         Check(

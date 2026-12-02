@@ -4,7 +4,13 @@ import { UserError } from '../errors.ts';
 import { setupTestDb } from '../testing/db.ts';
 import { createTraining } from './events.ts';
 import { addRun, listEventRuns } from './runs.ts';
-import { createGroup, listIncomingRequests, respondToRequest, sendAthleteRequest } from './team.ts';
+import {
+	createGroup,
+	listIncomingRequests,
+	respondToRequest,
+	sendAthleteRequest,
+	sendCoCoachRequest
+} from './team.ts';
 import type { User } from './users.ts';
 import { addPart, deletePart, listEventParts, updatePart } from './parts.ts';
 import {
@@ -28,6 +34,7 @@ const fixture = (name: string) =>
 let t: Awaited<ReturnType<typeof setupTestDb>>;
 let coach: User, other: User, mia: User, leo: User;
 let eventId: string;
+let groupId: string;
 
 async function connect(c: User, a: User, g: string | null) {
 	await sendAthleteRequest(t.db, c, `${a.name}#${a.tag}`, g);
@@ -60,6 +67,7 @@ beforeAll(async () => {
 	mia = await t.user('Mia', 'athlete');
 	leo = await t.user('Leo', 'athlete');
 	const g = await createGroup(t.db, coach, 'Kader');
+	groupId = g;
 	await connect(coach, mia, g);
 	await connect(coach, leo, g);
 	[eventId] = await createTraining(t.db, coach, {
@@ -116,6 +124,22 @@ describe('Video-Upload', () => {
 		expect((await listEventVideos(t.db, eventId)).map((x) => x.id)).toContain(id);
 		expect((await listVisibleVideos(t.db, leo, {})).map((x) => x.id)).toContain(id);
 		expect(await listVisibleVideos(t.db, other, {})).toHaveLength(0);
+	});
+
+	it('löschen: Person selbst, Uploader, verbundene Coaches und Coaches der Gruppe', async () => {
+		const id = await uploadWhole(mia, fixture('ok-720p60.mp4'));
+		await completeUpload(t.db, t.bucket, mia, id);
+		// andere Athlet:in der Gruppe und fremder Coach dürfen nicht
+		await expect(deleteVideo(t.db, t.bucket, leo, id)).rejects.toThrow(UserError);
+		await expect(deleteVideo(t.db, t.bucket, other, id)).rejects.toThrow(UserError);
+		// als Co-Coach der Gruppe (ohne direkte Verbindung zu Mia) schon
+		const co = await t.user('CoCoach', 'coach');
+		await expect(deleteVideo(t.db, t.bucket, co, id)).rejects.toThrow(UserError);
+		await sendCoCoachRequest(t.db, coach, groupId, `${co.name}#${co.tag}`);
+		const [req] = await listIncomingRequests(t.db, co.id);
+		await respondToRequest(t.db, co, req.id, true);
+		await deleteVideo(t.db, t.bucket, co, id);
+		expect((await listEventVideos(t.db, eventId)).map((x) => x.id)).not.toContain(id);
 	});
 
 	it('lehnt zu große Videos nach dem Upload ab und löscht sie', async () => {

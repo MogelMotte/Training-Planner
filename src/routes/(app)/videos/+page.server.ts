@@ -3,7 +3,7 @@ import { isISODate } from '#lib/dates.ts';
 import { db } from '#lib/server/env.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { countOpenRecordings, myConnections } from '#lib/server/repo/stations.ts';
-import { listConnectedAthletes } from '#lib/server/repo/team.ts';
+import { listConnectedAthletes, listMyGroups } from '#lib/server/repo/team.ts';
 import { listVisibleVideos } from '#lib/server/repo/videos.ts';
 import { runLabelLong } from '#lib/video/labels.ts';
 import type { PageServerLoad } from './$types';
@@ -26,15 +26,26 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		athleteId || from || to
 			? await listVisibleVideos(database, user, { athleteId, from, to })
 			: all.slice(0, 300);
-	const [openRecordings, connections, myAthletes] = await Promise.all([
+	const isCoach = user.role === 'coach';
+	const [openRecordings, connections, myAthletes, groups] = await Promise.all([
 		countOpenRecordings(database, user),
 		myConnections(database, user),
-		user.role === 'coach' ? listConnectedAthletes(database, user.id) : Promise.resolve([])
+		isCoach ? listConnectedAthletes(database, user.id) : Promise.resolve([]),
+		isCoach ? listMyGroups(database, user.id) : Promise.resolve([])
 	]);
-	// Löschen dürfen: wer hochgeladen hat, die Person im Video und ihre Coaches (wie beim Server)
+	// Löschen dürfen (wie beim Server): wer hochgeladen hat, die Person im Video, ihre Coaches
+	// und die Coaches der Gruppe, zu deren Training das Video gehört
 	const coached = new Set(myAthletes.map((a) => a.id));
-	const canDelete = (v: { uploaded_by: string; athlete_id: string }) =>
-		v.uploaded_by === user.id || v.athlete_id === user.id || coached.has(v.athlete_id);
+	const coachedGroups = new Set(groups.filter((g) => g.my_role === 'coach').map((g) => g.id));
+	const canDelete = (v: {
+		uploaded_by: string;
+		athlete_id: string;
+		event_group_id: string | null;
+	}) =>
+		v.uploaded_by === user.id ||
+		v.athlete_id === user.id ||
+		coached.has(v.athlete_id) ||
+		(!!v.event_group_id && coachedGroups.has(v.event_group_id));
 	return {
 		openRecordings,
 		stationConnected: connections.length > 0,

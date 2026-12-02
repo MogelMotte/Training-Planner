@@ -96,13 +96,13 @@
 </script>
 
 <div
-	class="relative {editing ? 'wiggle' : ''}"
+	class="relative {editing && canDelete ? 'wiggle' : ''}"
 	style={editing ? `animation-delay: -${(id.charCodeAt(0) % 5) * 0.06}s` : ''}
 >
 	{#if editing && canDelete}
 		<button
 			type="button"
-			class="absolute -top-2 -left-2 z-10 grid size-7 place-items-center rounded-full bg-neutral-700 text-white shadow-lg ring-2 ring-bg"
+			class="absolute top-1.5 left-1.5 z-10 grid size-8 place-items-center rounded-full bg-black/75 text-white shadow-lg ring-2 ring-white/80 backdrop-blur"
 			aria-label="Video löschen"
 			onclick={(e) => {
 				e.stopPropagation();

@@ -9,7 +9,7 @@
  * - Start, sobald die Startsequenz beginnt (STARTING) – nur wenn die Station scharf ist.
  * - Ende: alle Bahnen fertig → 1 s Nachlauf; nur Fehlstarts/Wildcards → sofort;
  *   Zurücksetzen (IDLE) → sofort; neues Rennen → vorheriges abschließen;
- *   nicht unterstützter Modus → sofort; spätestens 40 s nach Kletterbeginn.
+ *   nicht unterstützter Modus → sofort; spätestens 15 s nach Kletterbeginn (einstellbar).
  * - Zwischenzustände können fehlen (Benachrichtigungen werden zusammengefasst, Verbindung kann
  *   abreißen) – erkannt wird über Zustand und Renn-Timer, nicht über einzelne Übergänge.
  */
@@ -25,7 +25,8 @@ import {
 } from './scstw.ts';
 
 export const POST_ROLL_MS = 1000;
-export const CLIMB_TIMEOUT_MS = 40_000;
+/** Längste Aufnahme: spätestens 15 s nach Kletterbeginn wird gestoppt (einstellbar 3–15 s) */
+export const CLIMB_TIMEOUT_MS = 15_000;
 
 export interface RaceRecording {
 	id: string;

@@ -2,10 +2,10 @@
  * Grenzen für Videos – gelten im Browser (Verarbeitung) und auf dem Server (Prüfung).
  * Zum Ändern einfach die Konstanten anpassen.
  */
-export const MAX_VIDEO_BYTES = 200 * 1024 * 1024; // 200 MB
-/** Längere Seite max. 1920 px, kürzere Seite max. 1080 px (Hoch- und Querformat). */
-export const MAX_LONG_SIDE = 1920;
-export const MAX_SHORT_SIDE = 1080;
+export const MAX_VIDEO_BYTES = 400 * 1024 * 1024; // 400 MB
+/** Längere Seite max. 3840 px, kürzere Seite max. 2160 px (4K, Hoch- und Querformat). */
+export const MAX_LONG_SIDE = 3840;
+export const MAX_SHORT_SIDE = 2160;
 export const MAX_FPS = 60;
 /** Handyvideos haben oft 59.94 oder leicht schwankende Bildraten. */
 export const FPS_TOLERANCE = 0.6;

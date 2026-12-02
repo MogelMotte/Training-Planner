@@ -22,7 +22,7 @@
 		Undo2,
 		X
 	} from '@lucide/svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { angleAt, frameIndexAt } from '#lib/video/analysis.ts';
 	import type { Frame, FrameSet } from '#lib/video/frames.ts';
 
@@ -155,6 +155,125 @@
 	});
 	/** Bildpunkte pro CSS-Pixel – damit Pfeilspitzen und Texte überall gleich groß wirken */
 	const unit = $derived(rect.width ? (natW || 9) / rect.width : 1);
+
+	// ---------------------------------------------------------------------------------
+	// Zoom: zwei Finger (bzw. Mausrad) zoomen, ein Finger verschiebt, wenn hineingezoomt.
+	// Video, Bilder und Zeichnungen liegen in derselben Ebene und zoomen gemeinsam.
+	// ---------------------------------------------------------------------------------
+	const ZOOM_MAX = 8;
+	let zoom = $state(1);
+	let panX = $state(0);
+	let panY = $state(0);
+
+	function clampPan() {
+		panX = Math.min(0, Math.max(rect.width * (1 - zoom), panX));
+		panY = Math.min(0, Math.max(rect.height * (1 - zoom), panY));
+	}
+	/** Punkt (relativ zum Bild-Rahmen) bleibt beim Zoomen an derselben Stelle */
+	function zoomAround(next: number, cx: number, cy: number, from = { zoom, panX, panY }) {
+		const z = Math.min(ZOOM_MAX, Math.max(1, next));
+		const px = (cx - from.panX) / from.zoom;
+		const py = (cy - from.panY) / from.zoom;
+		zoom = z;
+		panX = cx - px * z;
+		panY = cy - py * z;
+		clampPan();
+	}
+	function resetZoom() {
+		zoom = 1;
+		panX = 0;
+		panY = 0;
+	}
+	/** Bildschirm-Koordinaten → relativ zum (ungezoomten) Bild-Rahmen */
+	function local(x: number, y: number) {
+		const r = stage!.getBoundingClientRect();
+		return { x: x - r.left - rect.left, y: y - r.top - rect.top };
+	}
+
+	const pointers = new Map<number, { x: number; y: number }>();
+	let pinch: {
+		dist: number;
+		mid: { x: number; y: number };
+		zoom: number;
+		panX: number;
+		panY: number;
+	} | null = null;
+	let drag: { x: number; y: number; panX: number; panY: number } | null = null;
+	let dragged = false;
+
+	function pinchStart() {
+		const [a, b] = [...pointers.values()];
+		pinch = {
+			dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+			mid: local((a.x + b.x) / 2, (a.y + b.y) / 2),
+			zoom,
+			panX,
+			panY
+		};
+		drag = null;
+	}
+	function gestureDown(e: PointerEvent) {
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pointers.size === 2) {
+			// zweiter Finger: Zeichnen abbrechen, stattdessen zoomen
+			draft = null;
+			e.stopPropagation();
+			pinchStart();
+		} else if (pointers.size === 1 && zoom > 1 && !tool) {
+			drag = { x: e.clientX, y: e.clientY, panX, panY };
+			dragged = false;
+		}
+	}
+	function gestureMove(e: PointerEvent) {
+		if (!pointers.has(e.pointerId)) return;
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pinch && pointers.size >= 2) {
+			const [a, b] = [...pointers.values()];
+			const mid = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+			const z = pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist);
+			// Bildpunkt unter der Fingermitte folgt der Fingermitte (zoomen + verschieben)
+			const px = (pinch.mid.x - pinch.panX) / pinch.zoom;
+			const py = (pinch.mid.y - pinch.panY) / pinch.zoom;
+			zoom = Math.min(ZOOM_MAX, Math.max(1, z));
+			panX = mid.x - px * zoom;
+			panY = mid.y - py * zoom;
+			clampPan();
+			e.stopPropagation();
+		} else if (drag) {
+			const dx = e.clientX - drag.x;
+			const dy = e.clientY - drag.y;
+			if (Math.hypot(dx, dy) > 6) dragged = true;
+			panX = drag.panX + dx;
+			panY = drag.panY + dy;
+			clampPan();
+		}
+	}
+	function gestureUp(e: PointerEvent) {
+		pointers.delete(e.pointerId);
+		if (pointers.size < 2) pinch = null;
+		if (pointers.size === 0) drag = null;
+		if (zoom < 1.02) resetZoom();
+	}
+	function onWheel(e: WheelEvent) {
+		e.preventDefault();
+		const p = local(e.clientX, e.clientY);
+		zoomAround(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p.x, p.y);
+		if (zoom < 1.02) resetZoom();
+	}
+	/** Nach dem Verschieben kein Abspielen/Pausieren auslösen */
+	function onClickCapture(e: MouseEvent) {
+		if (dragged) {
+			e.stopPropagation();
+			e.preventDefault();
+			dragged = false;
+		}
+	}
+	// Fenstergröße geändert: Ausschnitt neu einpassen
+	$effect(() => {
+		void rect.width;
+		void rect.height;
+		untrack(clampPan);
+	});
 
 	// ---------------------------------------------------------------------------------
 	// Zeit, Bilder zeigen, Abspielen
@@ -591,10 +710,20 @@
 	class="fixed inset-0 z-50 touch-none overflow-hidden overscroll-none bg-black text-white select-none"
 >
 	<!-- Bühne -->
-	<div bind:this={stage} class="absolute inset-0">
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		bind:this={stage}
+		class="absolute inset-0"
+		onpointerdowncapture={gestureDown}
+		onpointermovecapture={gestureMove}
+		onpointerupcapture={gestureUp}
+		onpointercancelcapture={gestureUp}
+		onclickcapture={onClickCapture}
+		onwheel={onWheel}
+	>
 		<div
-			class="absolute"
-			style="left: {rect.left}px; top: {rect.top}px; width: {rect.width}px; height: {rect.height}px;"
+			class="absolute origin-top-left"
+			style="left: {rect.left}px; top: {rect.top}px; width: {rect.width}px; height: {rect.height}px; transform: translate({panX}px, {panY}px) scale({zoom});"
 		>
 			<video
 				bind:this={video}
@@ -722,6 +851,18 @@
 			</span>
 		{/if}
 	</div>
+
+	<!-- Zoom: Stufe anzeigen, antippen = zurück auf 1× -->
+	{#if zoom > 1.02}
+		<button
+			type="button"
+			class="absolute top-[calc(env(safe-area-inset-top)+4.5rem)] right-3 rounded-full bg-black/55 px-3 py-1.5 text-sm font-bold shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+			aria-label="Zoom zurücksetzen"
+			onclick={resetZoom}
+		>
+			{zoom.toFixed(1).replace('.', ',')}× · zurück
+		</button>
+	{/if}
 
 	<!-- Stoppuhr -->
 	{#if timerStart !== null}

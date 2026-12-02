@@ -42,8 +42,9 @@ export async function decodeFrames(
 		const duration = Math.max(0.001, end - first);
 		const stats = await track.computePacketStats(120);
 		const estimated = duration * (stats.averagePacketRate || 60);
-		// Speicher im Rahmen halten: lange Videos etwas kleiner
-		const maxSide = estimated > 1500 ? 720 : estimated > 600 ? 960 : 1280;
+		// Speicher im Rahmen halten: lange Videos etwas kleiner. Kurze Videos (z. B. ein Lauf von
+		// der Kamera-Station) in hoher Auflösung, damit man in der Analyse hineinzoomen kann.
+		const maxSide = estimated > 1800 ? 960 : estimated > 1000 ? 1280 : 1600;
 		const w = track.displayWidth;
 		const h = track.displayHeight;
 		const scale = Math.min(1, maxSide / Math.max(w, h));

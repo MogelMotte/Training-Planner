@@ -2,8 +2,8 @@
  * Videoverarbeitung im Browser – der Server rechnet nie Videos um.
  *
  * 1. Analyse (Container, Codec, Auflösung, Bildrate) mit Mediabunny – funktioniert überall.
- * 2. Passt das Video schon (MP4, H.264, AAC, ≤ 1080p, ≤ 60 FPS, ≤ 200 MB), wird es unverändert hochgeladen.
- * 3. Sonst Herunterrechnen auf max. 1080p / 60 FPS als MP4 (H.264 + AAC):
+ * 2. Passt das Video schon (MP4, H.264, AAC, ≤ 4K, ≤ 60 FPS, ≤ 400 MB), wird es unverändert hochgeladen.
+ * 3. Sonst Herunterrechnen auf max. 4K / 60 FPS als MP4 (H.264 + AAC):
  *    - bevorzugt mit WebCodecs (Mediabunny), schnell und hardwarebeschleunigt,
  *    - als Fallback mit ffmpeg.wasm (langsamer, wird nur bei Bedarf geladen).
  * 4. Vorschaubild (JPEG) aus dem fertigen Video.
@@ -200,7 +200,7 @@ async function transcodeWithFfmpeg(
 	ffmpeg.on('progress', ({ progress }) => onProgress(Math.min(1, Math.max(0, progress))));
 	try {
 		await ffmpeg.writeFile('in', await fetchFile(file));
-		// Verkleinern bis längere Seite ≤ 1920 und kürzere ≤ 1080 (nie vergrößern), gerade Pixelzahlen.
+		// Verkleinern bis längere Seite ≤ 3840 und kürzere ≤ 2160 (nie vergrößern), gerade Pixelzahlen.
 		// Funktioniert für Hoch- und Querformat; die Drehung wird von ffmpeg automatisch angewendet.
 		const f = `min(1,min(${MAX_LONG_SIDE}/max(iw,ih),${MAX_SHORT_SIDE}/min(iw,ih)))`;
 		const filters = [
@@ -385,11 +385,11 @@ export async function prepareVideo(
 				const check = await analyse(result, undefined);
 				if (result.size > MAX_VIDEO_BYTES) {
 					problem =
-						'Das Video ist auch nach dem Optimieren größer als 200 MB. Bitte schneide es kürzer zu.';
+						'Das Video ist auch nach dem Optimieren größer als 400 MB. Bitte schneide es kürzer zu.';
 					continue;
 				}
 				if (!fitsResolution(check.width, check.height) || !fpsOk(check.fps)) {
-					problem = 'Das Video konnte nicht auf Full HD / 60 FPS gebracht werden.';
+					problem = 'Das Video konnte nicht auf 4K / 60 FPS gebracht werden.';
 					continue;
 				}
 				blob = result;

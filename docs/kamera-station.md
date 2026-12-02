@@ -28,7 +28,7 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
    - Ende 1 s, nachdem alle Bahnen im Ziel sind.
    - Sofortiges Ende bei Abbruch und bei einem Fehlstart ohne weiterkletternde Bahn.
    - Automatischer Stopp nach einer einstellbaren Kletterzeit (Schieberegler an der Station,
-     3–40 s, Standard 40 s). Wer dann noch klettert, wird als **Sturz** gewertet, denn die
+     3–15 s, Standard 15 s). Wer dann noch klettert, wird als **Sturz** gewertet, denn die
      Zeitmessung bekommt Stürze nicht immer mit.
    - Jederzeit von Hand stoppbar („Aufnahme stoppen“), dann „Ohne Ergebnis“ auf offenen Bahnen.
    - Sehr kurze Aufnahmen (< 2 s) ganz ohne Messwerte werden nicht gespeichert.
@@ -153,7 +153,7 @@ Athlet:innen und Coaches jede Bahn genau einmal einem Run zuordnen.
 - **Bremsen:**
   - Rate-Limits auf Anmeldung, Rennstart, Beitreten und Zuordnen
   - max. 30 offene Uploads und 400 Aufnahmen pro Tag und Station
-  - Größen- und Formatprüfung (MP4, Full HD, 60 FPS, 200 MB)
+  - Größen- und Formatprüfung (MP4, bis 4K, 60 FPS, 400 MB)
 - **Hinweis für Nutzer:innen:** Jedes Video zeigt beide Bahnen. Es ist 3 Tage für alle sichtbar,
   die beim Start verbunden waren, und für deren Coaches. Der Hinweis steht auf der Station und beim
   Beitreten.
@@ -209,7 +209,7 @@ durchspielen: Beitreten, Aufnahme, Upload, Pool, Zuordnen.
    **Fehlstart ohne weitere Bahn:** Die Aufnahme endet sofort.
 6. **Rennen an der Zeitmessung abbrechen/zurücksetzen:** Die Aufnahme endet sofort, beide Bahnen
    stehen als „Ohne Ergebnis“.
-7. **Niemand klettert:** Die Aufnahme endet spätestens 40 s nach dem Start.
+7. **Niemand klettert:** Die Aufnahme endet nach der eingestellten Zeit (höchstens 15 s nach dem Start).
 8. **Modus auf „Start beim Loslassen“ stellen:** Die Station meldet „Modus nicht unterstützt“ und
    nimmt nicht auf.
 9. **Bluetooth am Handy kurz aus- und wieder einschalten:** Die Station verbindet sich selbst neu,

@@ -39,6 +39,20 @@
 	let deleteError = $state<string | null>(null);
 	const visible = $derived(data.videos.filter((v) => !removed.includes(v.id)));
 
+	let hint = $state<string | null>(null);
+	let hintTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Lange gedrückt: Löschen-Modus – nur wenn es überhaupt etwas zu löschen gibt */
+	function startEditing() {
+		if (visible.some((v) => v.can_delete)) {
+			editing = true;
+			return;
+		}
+		hint =
+			'Diese Videos kannst du nicht löschen – nur eigene, selbst hochgeladene bzw. als Coach die deiner Athlet:innen und Gruppen.';
+		clearTimeout(hintTimer);
+		hintTimer = setTimeout(() => (hint = null), 5000);
+	}
+
 	async function removeVideo(id: string) {
 		if (!confirm('Video wirklich löschen? Das lässt sich nicht rückgängig machen.')) return;
 		deleteError = null;
@@ -65,6 +79,18 @@
 <svelte:head><title>Videos · Speed Planner</title></svelte:head>
 
 <svelte:window onkeydown={(e: KeyboardEvent) => e.key === 'Escape' && (editing = false)} />
+
+{#if hint && !editing}
+	<div
+		class="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 md:bottom-6"
+	>
+		<p
+			class="w-full max-w-md rounded-2xl bg-text px-4 py-3 text-sm font-semibold text-bg shadow-xl"
+		>
+			{hint}
+		</p>
+	</div>
+{/if}
 
 {#if editing}
 	<!-- Löschen-Modus: oben fest, solange die Kacheln wackeln -->
@@ -218,7 +244,7 @@
 						highlight={v.is_mine}
 						{editing}
 						canDelete={v.can_delete}
-						onLongPress={() => (editing = true)}
+						onLongPress={startEditing}
 						onDelete={() => removeVideo(v.id)}
 					/>
 				{/each}
@@ -248,7 +274,7 @@
 								highlight={v.is_mine}
 								{editing}
 								canDelete={v.can_delete}
-								onLongPress={() => (editing = true)}
+								onLongPress={startEditing}
 								onDelete={() => removeVideo(v.id)}
 							/>
 						{/each}
@@ -276,7 +302,7 @@
 								part={partInfo(v)}
 								{editing}
 								canDelete={v.can_delete}
-								onLongPress={() => (editing = true)}
+								onLongPress={startEditing}
 								onDelete={() => removeVideo(v.id)}
 							/>
 						{/each}

@@ -16,7 +16,7 @@ import {
 } from '#lib/video/limits.ts';
 import { UserError } from '../errors.ts';
 import { readMp4Info } from '../mp4.ts';
-import { isCoachOf } from '../permissions.ts';
+import { canManageGroup, isCoachOf } from '../permissions.ts';
 import { videoProblem } from '../video-check.ts';
 import { isSection } from '#lib/parts.ts';
 import { canViewEvent, getEvent, visibleEventSql } from './events.ts';
@@ -47,6 +47,7 @@ export interface VideoRow {
 	event_title: string | null;
 	event_category: string | null;
 	event_type: string;
+	event_group_id: string | null;
 	event_start_time: string | null;
 	run_status: string | null;
 	run_time_ms: number | null;
@@ -63,6 +64,7 @@ const COLS = `v.id, v.event_id, v.athlete_id, u.name AS athlete_name, u.tag AS a
 	v.run_id, v.r2_key, v.thumb_key, v.status, v.upload_id, v.parts, v.uploaded_bytes, v.size_bytes,
 	v.width, v.height, v.fps, v.duration_ms, v.created_at,
 	e.date AS event_date, e.title AS event_title, e.category AS event_category, e.type AS event_type,
+	e.group_id AS event_group_id,
 	e.start_time AS event_start_time, r.status AS run_status, r.time_ms AS run_time_ms,
 	r.reaction_ms AS run_reaction_ms,
 	r.assist_kg AS run_assist_kg,
@@ -96,9 +98,15 @@ export async function canUploadVideoFor(
 }
 
 /** Löschen/Bearbeiten: wer hochgeladen hat, die Person im Video und ihre Coaches. */
+/**
+ * Video verwalten (löschen, verknüpfen): wer es hochgeladen hat, die Person im Video, ihre
+ * verbundenen Coaches und die Coaches der Gruppe, zu deren Training das Video gehört.
+ */
 export async function canManageVideo(db: D1Database, user: User, v: VideoRow) {
 	if (v.uploaded_by === user.id || v.athlete_id === user.id) return true;
-	return user.role === 'coach' && (await isCoachOf(db, user.id, v.athlete_id));
+	if (user.role !== 'coach') return false;
+	if (await isCoachOf(db, user.id, v.athlete_id)) return true;
+	return !!v.event_group_id && (await canManageGroup(db, user, v.event_group_id));
 }
 
 export async function canViewVideo(db: D1Database, user: User, v: VideoRow) {

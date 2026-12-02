@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
-	import { onMount } from 'svelte';
 	import {
 		Check,
 		CircleAlert,
@@ -67,17 +66,7 @@
 
 	const daysLeft = (expires: number) => Math.max(0, Math.ceil((expires - data.now) / 86_400_000));
 
-	// Automatisch aktualisieren (neue Aufnahmen, Zuordnungen von anderen) – nicht während ein
-	// Video läuft oder ein Formular offen ist
-	let busy = $state(false);
-	onMount(() => {
-		const t = setInterval(() => {
-			if (document.hidden || busy) return;
-			const playing = [...document.querySelectorAll('video')].some((v) => !v.paused);
-			if (!playing) void invalidate('app:aufnahmen');
-		}, 15_000);
-		return () => clearInterval(t);
-	});
+	// Automatisch aktualisiert wird zentral im App-Layout (alle 15 s und beim Zurückkehren)
 
 	// Ausblenden (nur für mich): sofort aus der Liste nehmen, mit „Rückgängig“
 	let hiddenNow = $state<string[]>([]);
@@ -128,10 +117,8 @@
 	}
 
 	const submit = () => {
-		busy = true;
 		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
 			await update({ reset: false });
-			busy = false;
 		};
 	};
 </script>

@@ -27,6 +27,7 @@
 			const el = document.activeElement;
 			if (el && el.matches('input, textarea, select, [contenteditable="true"]')) return true;
 			if ([...document.querySelectorAll('video')].some((v) => !v.paused)) return true;
+			if (document.querySelector('[data-pause-refresh]')) return true;
 			const path = page.url.pathname;
 			// Formular-Seiten und Videoanalyse nicht unter den Fingern neu laden
 			if (/\/(neu|bearbeiten)(\/|$)/.test(path) || /^\/videos\/(?!aufnahmen)[^/]+/.test(path))

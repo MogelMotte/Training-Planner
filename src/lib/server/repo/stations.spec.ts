@@ -30,7 +30,7 @@ import {
 } from './stations.ts';
 import { createGroup, listIncomingRequests, respondToRequest, sendAthleteRequest } from './team.ts';
 import type { User } from './users.ts';
-import { deleteVideo, getVideo, listEventVideos } from './videos.ts';
+import { deleteVideo, getVideo, listEventVideos, listVisibleVideos } from './videos.ts';
 
 const fixture = new Uint8Array(
 	readFileSync(new URL('../testing/fixtures/ok-720p60.mp4', import.meta.url))
@@ -219,6 +219,40 @@ describe('Station und Beitreten', () => {
 		// beenden darf, wer gescannt hat (oder ein Coach) – nicht die anderen
 		await expect(leaveConnection(t.db, mia, c.id, tj + 120_000)).rejects.toThrow(UserError);
 		await leaveConnection(t.db, leo, c.id, tj + 120_000);
+	});
+
+	it('Athlet ohne Coach/Gruppe filmt bei fremder Gruppe mit – ohne Training, direkt in die Galerie', async () => {
+		const tj = T0 - 30 * 60 * 1000;
+		const { station: s4, token } = await stationWithToken(tj);
+		// die Gruppe trainiert gerade mit der Station
+		await joinStation(t.db, coach, { token, kind: 'group', groupId, eventId: groupEvent }, tj);
+		// Ext gehört zu keiner Gruppe und hat keinen Coach – tritt ohne Training bei
+		const c = await joinStation(t.db, ext, { token, kind: 'athlete', eventId: '' }, tj);
+		const again = await joinStation(t.db, ext, { token, kind: 'athlete', eventId: '' }, tj + 1000);
+		const { id } = await record(s4, tj + 60_000);
+		const mine = (await listPool(t.db, ext)).find((r) => r.id === id)!;
+		expect(mine.athletes).toEqual([expect.objectContaining({ id: ext.id })]);
+		const ownEvent = mine.athletes[0].event_id;
+		expect(ownEvent).not.toBe(groupEvent);
+		expect((await getEvent(t.db, ownEvent))!).toMatchObject({
+			title: 'Kamera-Station',
+			group_id: null
+		});
+		// Gruppe sieht die Aufnahme weiterhin, Ext sieht nur sich selbst
+		expect(
+			(await listPool(t.db, coach)).find((r) => r.id === id)!.athletes.map((a) => a.name)
+		).toEqual(['Leo', 'Mia']);
+		// zuordnen → Video in der eigenen Galerie
+		const res = await claimLane(t.db, ext, {
+			recordingId: id,
+			lane: 1,
+			athleteId: ext.id,
+			claimKey: crypto.randomUUID()
+		});
+		expect(res.eventId).toBe(ownEvent);
+		expect((await listVisibleVideos(t.db, ext, {})).map((v) => v.id)).toContain(res.videoId);
+		await leaveConnection(t.db, ext, again.id, tj + 120_000);
+		void c;
 	});
 
 	it('schlägt das passende Training vor', async () => {

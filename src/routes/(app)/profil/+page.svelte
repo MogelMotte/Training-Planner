@@ -122,6 +122,10 @@
 			{:else}
 				<p class="text-sm text-muted">
 					Noch kein Coach verbunden. Gib deinem Coach deine ID – du bekommst dann hier eine Anfrage.
+					<span class="mt-1 block">
+						Du kannst aber auch alles allein nutzen: eigene Trainings im Kalender, Runs, Videos,
+						Analyse, Trainingsplanung und Auto-Record.
+					</span>
 				</p>
 			{/if}
 		</Section>

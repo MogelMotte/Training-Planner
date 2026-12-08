@@ -30,7 +30,9 @@
 	$effect.pre(() => {
 		const list = choice?.sessions ?? [];
 		if (created && list.some((s) => s.id === created.id)) eventId = created.id;
-		else if (!list.some((s) => s.id === eventId)) eventId = choice?.suggested ?? list[0]?.id ?? '';
+		else if (!list.some((s) => s.id === eventId) && !(isCoach ? false : eventId === ''))
+			// Athlet:innen: ohne passendes Training → „nur in meine Videos“
+			eventId = choice?.suggested ?? (isCoach ? (list[0]?.id ?? '') : '');
 	});
 
 	// Athlet:innen: nur für mich oder für alle im Training (dann reicht ein Scan für alle)
@@ -41,7 +43,7 @@
 
 	let showCreate = $state(false);
 	$effect.pre(() => {
-		if (choice && !choice.sessions.length) showCreate = true;
+		if (isCoach && choice && !choice.sessions.length) showCreate = true;
 	});
 	$effect.pre(() => {
 		if (created) showCreate = false;
@@ -125,10 +127,13 @@
 					</p>
 				{/if}
 
-				{#if choice.sessions.length}
+				{#if choice.sessions.length || !isCoach}
 					<label class="flex flex-col gap-1.5">
 						<span class="text-sm font-medium text-muted">Training</span>
 						<select class="input" name="eventId" bind:value={eventId}>
+							{#if !isCoach}
+								<option value="">Ohne Training – nur in meine Videos</option>
+							{/if}
 							{#each choice.sessions as s (s.id)}
 								<option value={s.id}>
 									{sessionLabel(s)}{s.id === choice.suggested ? ' (Vorschlag)' : ''}
@@ -138,6 +143,11 @@
 						{#if choice.ambiguous}
 							<span class="text-xs text-amber-500">
 								Mehrere Trainings passen – bitte prüf die Auswahl.
+							</span>
+						{:else if !isCoach && !eventId}
+							<span class="text-xs text-muted">
+								Deine Videos landen direkt in deiner Videogalerie (unter „Kamera-Station“ von heute)
+								– ganz ohne Coach oder Gruppe. Du kannst auch ein Training auswählen.
 							</span>
 						{:else if !choice.suggested}
 							<span class="text-xs text-muted">
@@ -179,6 +189,8 @@
 							{#if kind === 'training'}
 								Alle, die in diesem Training eingetragen sind, bekommen die Videos – nur du musst
 								scannen.
+							{:else if !selected}
+								Ohne Training gehen die Videos nur an dich.
 							{:else if !canShare}
 								In diesem Training bist nur du eingetragen.
 							{:else}
@@ -189,7 +201,7 @@
 				{/if}
 
 				<FormError message={msg('join')} />
-				<button class="btn-primary" disabled={!eventId}>Verbinden</button>
+				<button class="btn-primary" disabled={!eventId && kind !== 'athlete'}>Verbinden</button>
 			</form>
 
 			<!-- Neues Training anlegen -->

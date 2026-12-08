@@ -348,7 +348,14 @@ export async function joinStation(
 	now = Date.now()
 ) {
 	const station = await stationForJoinToken(db, input.token, now);
-	const ev = input.eventId ? await getEvent(db, input.eventId) : null;
+	// Einzeln ohne Training: Videos landen in einem eigenen Tages-Training „Kamera-Station“
+	// (z. B. wenn man allein trainiert oder bei einer fremden Gruppe mitfilmt)
+	const ev =
+		input.kind === 'athlete' && !input.eventId && user.role === 'athlete'
+			? await personalStationSession(db, user, now)
+			: input.eventId
+				? await getEvent(db, input.eventId)
+				: null;
 	if (!ev || ev.type !== 'training' || ev.category !== 'wand')
 		throw new UserError('Bitte wähl ein Wand-Training aus.');
 
@@ -457,6 +464,36 @@ export async function leaveConnection(db: D1Database, user: User, id: string, no
 		.prepare('UPDATE station_connections SET ended_at = ? WHERE id = ? AND ended_at IS NULL')
 		.bind(now, id)
 		.run();
+}
+
+export const PERSONAL_SESSION_TITLE = 'Kamera-Station';
+
+/**
+ * Eigenes Wand-Training für heute („Kamera-Station“) – wird wiederverwendet, damit alle Videos
+ * eines Tages ohne gewähltes Training zusammen in der Galerie erscheinen.
+ */
+async function personalStationSession(db: D1Database, user: User, now: number) {
+	const today = todayISO(new Date(now));
+	const existing = await db
+		.prepare(
+			`SELECT id FROM events WHERE created_by = ? AND group_id IS NULL AND type = 'training'
+			   AND category = 'wand' AND date = ? AND title = ? LIMIT 1`
+		)
+		.bind(user.id, today, PERSONAL_SESSION_TITLE)
+		.first<{ id: string }>();
+	if (existing) return getEvent(db, existing.id);
+	const id = crypto.randomUUID();
+	await db.batch([
+		db
+			.prepare(
+				`INSERT INTO events (id, group_id, created_by, type, category, title, location, date, end_date,
+					start_time, end_time, plan, all_athletes, created_at, updated_at)
+				 VALUES (?, NULL, ?, 'training', 'wand', ?, NULL, ?, ?, ?, NULL, NULL, 0, ?, ?)`
+			)
+			.bind(id, user.id, PERSONAL_SESSION_TITLE, today, today, localTime(now), now, now),
+		db.prepare('INSERT INTO event_athletes (event_id, athlete_id) VALUES (?, ?)').bind(id, user.id)
+	]);
+	return getEvent(db, id);
 }
 
 /**

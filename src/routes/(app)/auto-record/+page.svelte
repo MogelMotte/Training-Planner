@@ -7,6 +7,7 @@
 	import FormError from '#lib/components/FormError.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import QrScanner from '#lib/components/QrScanner.svelte';
+	import StationRemote from '#lib/components/StationRemote.svelte';
 	import { TIME_ZONE } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
@@ -99,6 +100,11 @@
 			{/if}
 			<ChevronRight class="size-5 text-muted" />
 		</a>
+
+		<!-- Fernsteuerung der verbundenen Station(en) -->
+		{#if data.connections.length}
+			<StationRemote />
+		{/if}
 
 		<!-- Dieses Gerät als Station -->
 		<section class="flex flex-col gap-3 card p-4">

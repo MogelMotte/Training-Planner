@@ -121,4 +121,18 @@ class StationLogicTest {
         assertEquals(EndReason.MANUAL, done.endReason)
         assertEquals("unfinished", done.lanes[0].status)
     }
+
+    @Test
+    fun bahnAusgeschaltetStopptNachAktiverBahn() {
+        val r = rec()
+        r.setLanes(a = true, b = false)
+        assertEquals(1, starts(r.onSnapshot(snap("STARTING", listOf(laneBytes("READY_FOOT_DOWN"), laneBytes("IDLE")), 50), 1000)).size)
+        r.onSnapshot(snap("RUNNING", listOf(laneBytes("RUNNING", 3140), laneBytes("IDLE")), 3300), 4250)
+        r.onSnapshot(snap("RUNNING", listOf(laneBytes("FINISHED", 3140, 5700), laneBytes("IDLE")), 8800), 9750)
+        assertTrue(r.tick(10_500).isEmpty())
+        val rec = stops(r.tick(10_800)).single()
+        assertEquals(EndReason.FINISHED, rec.endReason)
+        assertEquals(listOf(0), rec.lanes.map { it.lane })
+        assertEquals(5700L, rec.lanes[0].timeMs)
+    }
 }

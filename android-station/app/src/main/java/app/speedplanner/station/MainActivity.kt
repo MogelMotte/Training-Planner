@@ -570,6 +570,29 @@ private fun SettingsCard(station: StationController) {
             "Kletterzeit ab dem Startsignal. Wer dann noch klettert, wird als Sturz gewertet.",
             color = Muted, fontSize = 11.sp
         )
+        Text("Bahnen filmen", color = Muted, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((name, on) in listOf("A" to station.laneA, "B" to station.laneB)) {
+                val toggle = {
+                    if (name == "A") station.updateLanes(!station.laneA, station.laneB)
+                    else station.updateLanes(station.laneA, !station.laneB)
+                }
+                if (on) {
+                    Button(onClick = toggle, modifier = Modifier.weight(1f)) {
+                        Text("Bahn $name · an", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    OutlinedButton(onClick = toggle, modifier = Modifier.weight(1f)) {
+                        Text("Bahn $name · aus", color = Muted)
+                    }
+                }
+            }
+        }
+        Text(
+            "Nur eine Bahn belegt? Die andere ausschalten – sie wird nicht zugeordnet und die Aufnahme stoppt, " +
+                "sobald die aktive Bahn fertig ist. Geht auch vom Handy aus (Auto-Record → Kamera fernsteuern).",
+            color = Muted, fontSize = 11.sp
+        )
         Text(
             "Aufnahme in Full HD (1920×1080). Mehr Bild: auf 0,7× zoomen (Weitwinkel) – mit zwei Fingern " +
                 "im Bild oder unten auf die Zoomstufe tippen.",

@@ -15,6 +15,7 @@
  */
 import {
 	isNoClimbLane,
+	isTerminalLane,
 	isSupportedMode,
 	raceLaneResults,
 	START_SEQUENCE_MS,
@@ -66,6 +67,8 @@ export class RaceRecorder {
 	private prev: { state: string; timer: number } | null = null;
 	private armed = false;
 	private timeoutMs: number;
+	/** ausgeschaltete Bahnen (Index 0 = A, 1 = B): werden ignoriert, als wären sie deaktiviert */
+	private off = new Set<number>();
 
 	constructor(
 		private readonly opts: {
@@ -80,6 +83,11 @@ export class RaceRecorder {
 	/** Automatisch stoppen nach so vielen ms Kletterzeit (z. B. nach einem nicht gemeldeten Sturz) */
 	setTimeoutMs(ms: number) {
 		this.timeoutMs = Math.min(CLIMB_TIMEOUT_MS, Math.max(1000, ms));
+	}
+
+	/** Bahnen an/aus (z. B. nur eine Bahn belegt). Wirkt sofort, auch auf die laufende Aufnahme. */
+	setLanes(lanes: { a: boolean; b: boolean }) {
+		this.off = new Set([...(lanes.a ? [] : [0]), ...(lanes.b ? [] : [1])]);
 	}
 
 	get recording() {
@@ -100,8 +108,14 @@ export class RaceRecorder {
 		this.prev = null;
 	}
 
-	onSnapshot(s: RaceSnapshot, now: number): RecorderCommand[] {
+	onSnapshot(raw: RaceSnapshot, now: number): RecorderCommand[] {
 		const out: RecorderCommand[] = [];
+		const s: RaceSnapshot = this.off.size
+			? {
+					...raw,
+					lanes: raw.lanes.map((l, i) => (this.off.has(i) ? { ...l, state: 'DISABLED' } : l))
+				}
+			: raw;
 		const prev = this.prev;
 		// Timer 0 heißt im Protokoll „nicht gesetzt“ – dann den letzten Wert behalten
 		this.prev = { state: s.state, timer: s.currentTime || (prev?.timer ?? 0) };
@@ -134,9 +148,19 @@ export class RaceRecorder {
 				// Kletterbeginn nur mit gesetztem Timer berechnen
 				if (s.state === 'RUNNING' && cur.climbStartAt === null && s.currentTime > 0)
 					cur.climbStartAt = now - Math.max(0, s.currentTime - START_SEQUENCE_MS);
-				if (DONE.has(s.state) && !cur.finished) {
+				const participating = s.lanes.filter((l) => l.state !== 'DISABLED');
+				// Bahn ausgeschaltet: fertig, sobald alle eingeschalteten Bahnen fertig sind
+				// (die Zeitmessung wartet sonst auf die leere Bahn)
+				const activeDone =
+					this.off.size > 0 &&
+					participating.length > 0 &&
+					participating.every(
+						// nach einem Fehlstart wird im Training oft weitergeklettert → abwarten
+						(l) =>
+							isTerminalLane(l.state) && l.state !== 'FALSE_START' && l.state !== 'FALSE_START_TIE'
+					);
+				if ((DONE.has(s.state) || activeDone) && !cur.finished) {
 					cur.finished = s;
-					const participating = s.lanes.filter((l) => l.state !== 'DISABLED');
 					const noClimb =
 						participating.length > 0 && participating.every((l) => isNoClimbLane(l.state));
 					cur.stopAt = now + (noClimb ? 0 : (this.opts.postRollMs ?? POST_ROLL_MS));

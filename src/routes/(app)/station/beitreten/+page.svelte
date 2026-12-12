@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Camera, CircleCheck, Info, Plus, Unplug, Users } from '@lucide/svelte';
+	import { Camera, CircleCheck, Info, Plus, UserPlus, Unplug, Users } from '@lucide/svelte';
 	import FormError from '#lib/components/FormError.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { labelDayMonth, labelWeekdayShort } from '#lib/dates.ts';
@@ -39,7 +39,24 @@
 	const selected = $derived(choice?.sessions.find((s) => s.id === eventId) ?? null);
 	const canShare = $derived(!isCoach && !!selected?.can_share);
 	let forAll = $state(true);
-	const kind = $derived(isCoach ? 'group' : canShare && forAll ? 'training' : 'athlete');
+	// Coaches: ganzes Training oder einzelne Athlet:innen (ohne Training)
+	let coachMode = $state<'training' | 'einzeln'>('training');
+	let picked = $state<string[]>([]);
+	$effect.pre(() => {
+		if (isCoach && !data.options?.groups.length) coachMode = 'einzeln';
+	});
+	const kind = $derived(
+		isCoach
+			? coachMode === 'einzeln'
+				? 'athletes'
+				: 'group'
+			: canShare && forAll
+				? 'training'
+				: 'athlete'
+	);
+	const canSubmit = $derived(
+		kind === 'athletes' ? picked.length > 0 : !!eventId || kind === 'athlete'
+	);
 
 	let showCreate = $state(false);
 	$effect.pre(() => {
@@ -67,6 +84,9 @@
 			<CircleCheck class="size-12 text-success" />
 			<h2 class="text-lg font-bold">Verbunden</h2>
 			<p class="text-sm text-muted">
+				{#if joined.added !== null}
+					{joined.added === 1 ? '1 Person bekommt' : `${joined.added} Personen bekommen`} die Videos.
+				{/if}
 				Rennen, die ab jetzt starten, werden aufgenommen. Die Verbindung endet automatisch um
 				<strong class="text-text">{clock.format(joined.expiresAt)}</strong>.
 			</p>
@@ -92,11 +112,11 @@
 			</div>
 		</section>
 
-		{#if isCoach && !data.options.groups.length}
+		{#if isCoach && !data.options.groups.length && !data.athletes.length}
 			<p class="card p-4 text-sm text-muted">
 				Du hast noch keine Gruppe als Coach. Lege zuerst unter „Team“ eine Gruppe an.
 			</p>
-		{:else if !choice}
+		{:else if !choice && !isCoach}
 			<p class="card p-4 text-sm text-muted">Hier gibt es nichts zu verbinden.</p>
 		{:else}
 			<form
@@ -111,6 +131,61 @@
 				<input type="hidden" name="kind" value={kind} />
 
 				{#if isCoach}
+					<div class="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+						<button
+							type="button"
+							class="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition {coachMode ===
+							'training'
+								? 'bg-surface text-text shadow'
+								: 'text-muted'}"
+							onclick={() => (coachMode = 'training')}
+						>
+							<Users class="size-4" /> Training
+						</button>
+						<button
+							type="button"
+							class="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition {coachMode ===
+							'einzeln'
+								? 'bg-surface text-text shadow'
+								: 'text-muted'}"
+							onclick={() => (coachMode = 'einzeln')}
+						>
+							<UserPlus class="size-4" /> Einzelne Athlet:innen
+						</button>
+					</div>
+				{/if}
+
+				{#if kind === 'athletes'}
+					<fieldset class="flex flex-col gap-1.5">
+						<legend class="mb-1.5 text-sm font-medium text-muted">Wer bekommt die Videos?</legend>
+						{#if data.athletes.length}
+							<ul class="flex max-h-72 flex-col gap-1 overflow-y-auto">
+								{#each data.athletes as a (a.id)}
+									<li>
+										<label
+											class="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-medium"
+										>
+											<input
+												type="checkbox"
+												name="athleteId"
+												value={a.id}
+												bind:group={picked}
+												class="size-5 accent-accent"
+											/>
+											{a.name}
+										</label>
+									</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="text-sm text-muted">Du bist noch mit keinen Athlet:innen verbunden.</p>
+						{/if}
+						<span class="text-xs text-muted">
+							Ohne Training: Die Ausgewählten bekommen die Videos direkt in ihre Videogalerie (unter
+							„Kamera-Station“ von heute) – sie müssen nichts scannen.
+						</span>
+					</fieldset>
+				{:else if isCoach}
 					<label class="flex flex-col gap-1.5">
 						<span class="flex items-center gap-2 text-sm font-medium text-muted">
 							<Users class="size-4" /> Für Gruppe
@@ -127,7 +202,7 @@
 					</p>
 				{/if}
 
-				{#if choice.sessions.length || !isCoach}
+				{#if choice && kind !== 'athletes' && (choice.sessions.length || !isCoach)}
 					<label class="flex flex-col gap-1.5">
 						<span class="text-sm font-medium text-muted">Training</span>
 						<select class="input" name="eventId" bind:value={eventId}>
@@ -201,11 +276,11 @@
 				{/if}
 
 				<FormError message={msg('join')} />
-				<button class="btn-primary" disabled={!eventId && kind !== 'athlete'}>Verbinden</button>
+				<button class="btn-primary" disabled={!canSubmit}>Verbinden</button>
 			</form>
 
 			<!-- Neues Training anlegen -->
-			<section class="card p-4">
+			<section class="card p-4" class:hidden={kind === 'athletes' || !choice}>
 				{#if showCreate}
 					<form
 						method="POST"
@@ -239,12 +314,12 @@
 						</div>
 						<FormError message={msg('createSession')} />
 						<div class="grid grid-cols-2 gap-2">
-							{#if choice.sessions.length}
+							{#if choice?.sessions.length}
 								<button type="button" class="btn-secondary" onclick={() => (showCreate = false)}>
 									Abbrechen
 								</button>
 							{/if}
-							<button class="btn-primary {choice.sessions.length ? '' : 'col-span-2'}">
+							<button class="btn-primary {choice?.sessions.length ? '' : 'col-span-2'}">
 								Anlegen
 							</button>
 						</div>
@@ -273,13 +348,15 @@
 							<p class="truncate font-semibold">
 								{c.kind === 'group'
 									? `Alle im Training${c.group_name ? ` · ${c.group_name}` : ''}`
-									: 'Du (einzeln)'}
+									: c.athlete_id === data.user.id
+										? 'Du (einzeln)'
+										: (c.athlete_name ?? 'Athlet:in')}
 							</p>
 							<p class="truncate text-xs text-muted">
 								{c.event_title || 'Training'} · bis {clock.format(c.expires_at)}
 							</p>
 						</div>
-						{#if c.kind === 'athlete' ? c.athlete_id === data.user.id : isCoach || c.joined_by === data.user.id}
+						{#if c.kind === 'athlete' ? c.athlete_id === data.user.id || c.joined_by === data.user.id : isCoach || c.joined_by === data.user.id}
 							<form method="POST" action="?/leave" use:enhance>
 								<input type="hidden" name="id" value={c.id} />
 								<button class="btn-secondary flex items-center gap-1.5 text-sm">

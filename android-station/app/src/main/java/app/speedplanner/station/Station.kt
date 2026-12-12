@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /**
  * Steuerung der Kamera-Station: verbindet Zeitmessung (Bluetooth), Renn-Logik, Kamera,
@@ -62,6 +63,12 @@ class StationController(private val context: Context, private val scope: Corouti
     var fullSensor by mutableStateOf(prefs.getBoolean("fullSensor", true))
         private set
 
+    /** Bahnen an/aus – ausgeschaltete Bahnen werden nicht zugeordnet */
+    var laneA by mutableStateOf(prefs.getBoolean("laneA", true))
+        private set
+    var laneB by mutableStateOf(prefs.getBoolean("laneB", true))
+        private set
+
     // Zoom (CameraX: unter 1× = Weitwinkel, wenn das Handy ihn hat)
     var zoom by mutableFloatStateOf(1f)
     var zoomMin by mutableFloatStateOf(1f)
@@ -82,6 +89,7 @@ class StationController(private val context: Context, private val scope: Corouti
 
     fun start() {
         recorder.setTimeoutMs(stopAfterS * 1000L)
+        recorder.setLanes(laneA, laneB)
         queue.releaseStuck()
         refreshQueue()
         prefs.getString("timingAddress", null)?.let { if (!simulation) timing.connectAddress(it) }
@@ -105,6 +113,60 @@ class StationController(private val context: Context, private val scope: Corouti
                 delay(3000)
             }
         }
+        scope.launch {
+            while (isActive) {
+                pollRemote()
+                delay(1500)
+            }
+        }
+    }
+
+    // --- Fernsteuerung (verbundene Handys: Stopp, Zoom, Bahnen) ------------------------
+
+    private suspend fun pollRemote() {
+        // nur wenn jemand verbunden ist – sonst kann ohnehin niemand fernsteuern
+        if (participants == 0) return
+        val state = JSONObject()
+            .put("recording", recording)
+            .put("recordingSince", recordingSince ?: JSONObject.NULL)
+            .put("armed", armed)
+            .put("camera", cameraReady)
+            .put(
+                "timing",
+                if (!timingReady) JSONObject.NULL else if (simulation) "Simulation" else (timingName ?: "Zeitmessung")
+            )
+            .put("zoom", if (camera != null && zoomMax > zoomMin) zoom.toDouble() else JSONObject.NULL)
+            .put("zoomMin", zoomMin.toDouble())
+            .put("zoomMax", zoomMax.toDouble())
+            .put("lanes", JSONObject().put("a", laneA).put("b", laneB))
+        val commands = try {
+            api.poll(state)
+        } catch (_: Exception) {
+            return
+        }
+        for (c in commands) when (c.command) {
+            "stop" -> if (recording) {
+                stopNow()
+                notify("Aufnahme per Fernsteuerung gestoppt.")
+            }
+            "zoom" -> c.value?.toFloatOrNull()?.let { if (it > 0f) setZoomRatio(it) }
+            "lanes" -> c.value?.let {
+                try {
+                    val v = JSONObject(it)
+                    updateLanes(v.optBoolean("a", true), v.optBoolean("b", true))
+                } catch (_: Exception) {
+                    // ungültig
+                }
+            }
+        }
+    }
+
+    fun updateLanes(a: Boolean, b: Boolean) {
+        if (!a && !b) return
+        laneA = a
+        laneB = b
+        recorder.setLanes(a, b)
+        prefs.edit().putBoolean("laneA", a).putBoolean("laneB", b).apply()
     }
 
     fun stopAll() {

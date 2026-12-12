@@ -360,3 +360,34 @@ describe('Aufnahme starten und beenden', () => {
 		expect(rec.lanes[1]).toMatchObject({ status: 'unfinished', uncertain: true });
 	});
 });
+
+describe('Bahn ausgeschaltet', () => {
+	it('Bahn B aus: nur A wird zugeordnet, Stopp sobald A fertig ist', () => {
+		const r = recorder();
+		r.setLanes({ a: true, b: false });
+		const two = (a: number[], b: number[]) => [a, b];
+		r.onSnapshot(snap('IDLE_CLEAR_TO_START', two(lane('IDLE_FOOT_DOWN'), lane('IDLE'))), 0);
+		expect(
+			starts(r.onSnapshot(snap('STARTING', two(lane('READY_FOOT_DOWN'), lane('IDLE')), 50), 1000))
+		).toHaveLength(1);
+		r.onSnapshot(snap('RUNNING', two(lane('RUNNING', 3140), lane('IDLE')), 3300), 4250);
+		// A im Ziel, Zeitmessung wartet auf die leere Bahn B (Rennen läuft weiter)
+		r.onSnapshot(snap('RUNNING', two(lane('FINISHED', 3140, 5700), lane('IDLE')), 8800), 9750);
+		expect(r.tick(10_500)).toEqual([]); // Nachlauf
+		const [rec] = stops(r.tick(10_800));
+		expect(rec.endReason).toBe('finished');
+		expect(rec.lanes.map((l) => [l.lane, l.status, l.timeMs])).toEqual([[0, 'valid', 5700]]);
+	});
+
+	it('nach Fehlstart auf der aktiven Bahn wird weiter aufgenommen', () => {
+		const r = recorder();
+		r.setLanes({ a: false, b: true });
+		const two = (a: number[], b: number[]) => [a, b];
+		r.onSnapshot(snap('STARTING', two(lane('IDLE'), lane('READY_FOOT_DOWN')), 50), 1000);
+		expect(
+			r.onSnapshot(snap('RUNNING', two(lane('IDLE'), lane('FALSE_START', 2900)), 3300), 4250)
+		).toEqual([]);
+		expect(r.tick(8000)).toEqual([]);
+		expect(r.recording).toBe(true);
+	});
+});

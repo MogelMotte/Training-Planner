@@ -19,10 +19,13 @@ import {
 	leaveConnection,
 	listPool,
 	myConnections,
+	myStations,
 	NeedsSessionError,
 	recordingForViewer,
 	registerStation,
+	sendStationCommand,
 	setRecordingHidden,
+	stationPoll,
 	stationStatus,
 	unclaimLane,
 	uploadRecordingPart,
@@ -597,5 +600,89 @@ describe('Eine Station pro Zeitmessung', () => {
 			now + 60_000
 		);
 		expect(later.timingConflict).toBe(false);
+	});
+});
+
+describe('Coach fügt einzelne Athlet:innen hinzu (ohne Training)', () => {
+	it('jede:r bekommt die Aufnahme ins eigene Tages-Training; nur eigene Athlet:innen', async () => {
+		const tj = T0 + 4 * 60 * 60 * 1000;
+		const { station: s5, token } = await stationWithToken(tj);
+		// nur Coaches, nur eigene Athlet:innen
+		await expect(
+			joinStation(t.db, mia, { token, kind: 'athletes', eventId: '', athleteIds: [leo.id] }, tj)
+		).rejects.toBeInstanceOf(UserError);
+		await expect(
+			joinStation(t.db, coach, { token, kind: 'athletes', eventId: '', athleteIds: [ext.id] }, tj)
+		).rejects.toBeInstanceOf(UserError);
+		// Mia ist schon selbst verbunden → behält ihre eigene Verbindung
+		await joinStation(t.db, mia, { token, kind: 'athlete', eventId: miaEvent }, tj);
+		const res = await joinStation(
+			t.db,
+			coach,
+			{ token, kind: 'athletes', eventId: '', athleteIds: [mia.id, leo.id] },
+			tj + 1000
+		);
+		expect(res).toMatchObject({ added: 1 });
+		const { id } = await record(s5, tj + 60_000);
+		const pool = (await listPool(t.db, leo, tj + 120_000)).find((r) => r.id === id)!;
+		const leoAccess = pool.athletes.find((a) => a.id === leo.id)!;
+		expect((await getEvent(t.db, leoAccess.event_id))!).toMatchObject({
+			title: 'Kamera-Station',
+			group_id: null
+		});
+		const miaPool = (await listPool(t.db, mia, tj + 120_000)).find((r) => r.id === id)!;
+		expect(miaPool.athletes.find((a) => a.id === mia.id)?.event_id).toBe(miaEvent);
+		// Coach sieht die Verbindungen und darf sie beenden
+		const conns = (await myConnections(t.db, coach, tj + 2000)).filter(
+			(c) => c.station_id === s5.id && c.athlete_id === leo.id
+		);
+		expect(conns).toHaveLength(1);
+		expect(conns[0].athlete_name).toBe('Leo');
+		await leaveConnection(t.db, coach, conns[0].id, tj + 130_000);
+	});
+});
+
+describe('Fernsteuerung', () => {
+	it('nur Verbundene schicken Befehle; Station holt sie genau einmal ab', async () => {
+		const tj = T0 + 5 * 60 * 60 * 1000;
+		const { station: s6, token } = await stationWithToken(tj);
+		await expect(sendStationCommand(t.db, coach, s6.id, 'stop', null, tj)).rejects.toBeInstanceOf(
+			UserError
+		);
+		await joinStation(t.db, coach, { token, kind: 'group', groupId, eventId: groupEvent }, tj);
+		await stationPoll(
+			t.db,
+			s6,
+			{ recording: true, recordingSince: tj, zoom: 1, lanes: { a: true, b: false } },
+			tj + 500
+		);
+		const [st] = (await myStations(t.db, leo, tj + 1000)).filter((x) => x.id === s6.id);
+		expect(st.online).toBe(true);
+		expect(st.state).toMatchObject({ recording: true, lanes: { a: true, b: false } });
+		// Mitglied der Gruppe (Leo) darf steuern, Fremde nicht
+		await sendStationCommand(t.db, leo, s6.id, 'zoom', 2.5, tj + 1000);
+		await sendStationCommand(t.db, coach, s6.id, 'lanes', { a: false, b: true }, tj + 1100);
+		await expect(
+			sendStationCommand(t.db, other, s6.id, 'stop', null, tj + 1100)
+		).rejects.toBeInstanceOf(UserError);
+		await expect(
+			sendStationCommand(t.db, coach, s6.id, 'lanes', { a: false, b: false }, tj + 1100)
+		).rejects.toBeInstanceOf(UserError);
+		await expect(
+			sendStationCommand(t.db, coach, s6.id, 'explode', null, tj + 1100)
+		).rejects.toBeInstanceOf(UserError);
+		const first = await stationPoll(t.db, s6, null, tj + 2000);
+		expect(first.commands.map((c) => [c.command, c.value])).toEqual([
+			['zoom', '2.5'],
+			['lanes', '{"a":false,"b":true}']
+		]);
+		expect((await stationPoll(t.db, s6, null, tj + 3000)).commands).toEqual([]);
+		// alte Befehle verfallen
+		await sendStationCommand(t.db, coach, s6.id, 'stop', null, tj + 4000);
+		expect((await stationPoll(t.db, s6, null, tj + 60_000)).commands).toEqual([]);
+		// ohne Meldung gilt die Station als offline
+		expect((await myStations(t.db, coach, tj + 120_000)).find((x) => x.id === s6.id)?.online).toBe(
+			false
+		);
 	});
 });

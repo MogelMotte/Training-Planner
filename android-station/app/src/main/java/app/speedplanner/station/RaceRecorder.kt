@@ -37,6 +37,7 @@ class RaceRecorder(
         const val TIMER_RESET_MS = 4000L
         private val ACTIVE = setOf("STARTING", "RUNNING")
         private val DONE = setOf("FINISHED", "FINISHED_MUTED")
+        private val ACTIVE_LANE_DONE = setOf("WILDCARD", "FINISHED", "FINISHED_WINNER", "FINISHED_TIE", "FALL")
     }
 
     private class Current(
@@ -57,6 +58,16 @@ class RaceRecorder(
     private var prev: Prev? = null
     private var armed = false
     private var timeoutMs = CLIMB_TIMEOUT_MS
+    /** ausgeschaltete Bahnen (0 = A, 1 = B): werden behandelt, als wären sie deaktiviert */
+    private var off = emptySet<Int>()
+
+    /** Bahnen an/aus (z. B. nur eine Bahn belegt). Wirkt sofort, auch auf die laufende Aufnahme. */
+    fun setLanes(a: Boolean, b: Boolean) {
+        off = buildSet {
+            if (!a) add(0)
+            if (!b) add(1)
+        }
+    }
 
     val recording get() = current != null
     val recordingId get() = current?.id
@@ -75,8 +86,11 @@ class RaceRecorder(
         prev = null
     }
 
-    fun onSnapshot(s: RaceSnapshot, now: Long): List<RecorderCommand> {
+    fun onSnapshot(raw: RaceSnapshot, now: Long): List<RecorderCommand> {
         val out = ArrayList<RecorderCommand>()
+        val s = if (off.isEmpty()) raw else raw.copy(
+            lanes = raw.lanes.mapIndexed { i, l -> if (i in off) l.copy(state = "DISABLED") else l }
+        )
         val p = prev
         // Timer 0 heißt „nicht gesetzt“ – dann den letzten Wert behalten
         prev = Prev(s.state, if (s.currentTime > 0) s.currentTime else (p?.timer ?: 0))
@@ -101,9 +115,13 @@ class RaceRecorder(
                 cur.lastTimer = maxOf(cur.lastTimer, s.currentTime)
                 if (s.state == "RUNNING" && cur.climbStartAt == null && s.currentTime > 0)
                     cur.climbStartAt = now - maxOf(0L, s.currentTime - ScStw.START_SEQUENCE_MS)
-                if (s.state in DONE && cur.finished == null) {
+                val participating = s.lanes.filter { it.state != "DISABLED" }
+                // Bahn ausgeschaltet: fertig, sobald alle eingeschalteten Bahnen fertig sind
+                // (nach einem Fehlstart wird im Training oft weitergeklettert → abwarten)
+                val activeDone = off.isNotEmpty() && participating.isNotEmpty() &&
+                    participating.all { it.state in ACTIVE_LANE_DONE }
+                if ((s.state in DONE || activeDone) && cur.finished == null) {
                     cur.finished = s
-                    val participating = s.lanes.filter { it.state != "DISABLED" }
                     val noClimb = participating.isNotEmpty() && participating.all { isNoClimbLane(it.state) }
                     cur.stopAt = now + (if (noClimb) 0L else postRollMs)
                     cur.reason = EndReason.FINISHED

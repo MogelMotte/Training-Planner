@@ -6,6 +6,7 @@ import { field } from '#lib/server/form.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { rateLimit } from '#lib/server/ratelimit.ts';
 import {
+	addableAthletes,
 	createQuickSession,
 	joinOptions,
 	joinStation,
@@ -27,9 +28,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		codeError = userMessage(err);
 	}
 	const now = Date.now();
-	const [options, connections] = await Promise.all([
+	const [options, connections, athletes] = await Promise.all([
 		codeError ? null : joinOptions(database, user),
-		myConnections(database, user)
+		myConnections(database, user),
+		codeError ? [] : addableAthletes(database, user)
 	]);
 	// Vorschlag für ein neues Training: jetzt bis in zwei Stunden
 	const start = localTime(now);
@@ -39,6 +41,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		codeError,
 		options,
 		connections,
+		athletes,
 		newSession: {
 			date: todayISO(new Date(now)),
 			start,
@@ -57,9 +60,13 @@ export const actions: Actions = {
 				token: field(f, 'code'),
 				kind: field(f, 'kind'),
 				groupId: field(f, 'groupId') || null,
-				eventId: field(f, 'eventId')
+				eventId: field(f, 'eventId'),
+				athleteIds: f.getAll('athleteId').map(String)
 			});
-			return { action: 'join', joined: { expiresAt: res.expiresAt } };
+			return {
+				action: 'join',
+				joined: { expiresAt: res.expiresAt, added: 'added' in res ? res.added : null }
+			};
 		} catch (err) {
 			return fail(400, { action: 'join', message: userMessage(err) });
 		}

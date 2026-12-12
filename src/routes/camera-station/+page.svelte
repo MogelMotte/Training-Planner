@@ -427,6 +427,78 @@
 		handle(recorder.stop(Date.now(), 'manual'));
 	}
 
+	// Bahnen an/aus: ausgeschaltete Bahnen werden nicht zugeordnet (z. B. nur eine Bahn belegt)
+	const LANES_KEY = 'kamera-station-bahnen';
+	let lanes = $state({ a: true, b: true });
+	function setLanes(next: { a: boolean; b: boolean }) {
+		if (!next.a && !next.b) return;
+		lanes = next;
+		try {
+			localStorage.setItem(LANES_KEY, JSON.stringify(next));
+		} catch {
+			// egal
+		}
+	}
+	$effect(() => {
+		recorder.setLanes(lanes);
+	});
+
+	// ---------------------------------------------------------------------------------------
+	// Fernsteuerung: verbundene Handys sehen den Zustand und schicken Befehle
+	// ---------------------------------------------------------------------------------------
+
+	let remoteBusy = false;
+	async function pollRemote() {
+		// nur wenn jemand verbunden ist – sonst kann ohnehin niemand fernsteuern
+		if (remoteBusy || !identity || document.hidden || !participants) return;
+		remoteBusy = true;
+		try {
+			const res = await stationCall<{
+				commands: { id: string; command: string; value: string | null }[];
+			}>(identity, '/api/station/befehle', {
+				json: {
+					state: {
+						recording,
+						recordingSince,
+						armed,
+						camera: !!stream,
+						timing: timingReady
+							? simulation
+								? 'Simulation'
+								: (timingName ?? 'Zeitmessung')
+							: null,
+						zoom: zoomCaps ? zoom : null,
+						zoomMin: zoomCaps?.min ?? null,
+						zoomMax: zoomCaps?.max ?? null,
+						lanes
+					}
+				}
+			});
+			for (const c of res.commands) {
+				if (c.command === 'stop') {
+					if (recording) {
+						stopNow();
+						notify('Aufnahme per Fernsteuerung gestoppt.');
+					}
+				} else if (c.command === 'zoom') {
+					const z = Number(c.value);
+					if (z > 0) setZoom(z);
+				} else if (c.command === 'lanes' && c.value) {
+					try {
+						const v = JSON.parse(c.value) as { a?: unknown; b?: unknown };
+						setLanes({ a: v.a !== false, b: v.b !== false });
+					} catch {
+						// ungültig
+					}
+				}
+			}
+		} catch {
+			// nächster Versuch gleich
+		} finally {
+			remoteBusy = false;
+		}
+	}
+
 	const STOP_KEY = 'kamera-station-stopp';
 	$effect(() => {
 		recorder.setTimeoutMs(stopAfterS * 1000);
@@ -663,6 +735,11 @@
 				if (localStorage.getItem(FRAME_KEY) === 'breit') frame = 'breit';
 				const stop = Number(localStorage.getItem(STOP_KEY));
 				if (stop >= 3 && stop <= MAX_STOP_S) stopAfterS = Math.round(stop);
+				const l = JSON.parse(localStorage.getItem(LANES_KEY) ?? 'null') as {
+					a?: unknown;
+					b?: unknown;
+				} | null;
+				if (l) setLanes({ a: l.a !== false, b: l.b !== false });
 			} catch {
 				// egal
 			}
@@ -690,6 +767,7 @@
 		}, 100);
 		const poll = setInterval(() => void pollStatus(), 8000);
 		const up = setInterval(() => void uploadNext(), 3000);
+		const remote = setInterval(() => void pollRemote(), 1500);
 		const onVisible = () => {
 			if (document.visibilityState === 'visible') {
 				void keepAwake();
@@ -705,6 +783,7 @@
 			clearInterval(tick);
 			clearInterval(poll);
 			clearInterval(up);
+			clearInterval(remote);
 			document.removeEventListener('visibilitychange', onVisible);
 			window.removeEventListener('beforeunload', onUnload);
 			handle(recorder.stop(Date.now(), 'interrupted'));
@@ -983,6 +1062,27 @@
 						{/if}
 					</span>
 				</label>
+				<div class="flex flex-col gap-2 sm:col-span-2">
+					<span class="text-sm font-medium text-muted">Bahnen filmen</span>
+					<div class="grid grid-cols-2 gap-2">
+						{#each ['a', 'b'] as const as lane (lane)}
+							<button
+								type="button"
+								class="rounded-lg py-2 text-sm font-semibold transition {lanes[lane]
+									? 'bg-accent text-accent-contrast'
+									: 'bg-surface-2 text-muted line-through'}"
+								onclick={() => setLanes({ ...lanes, [lane]: !lanes[lane] })}
+							>
+								Bahn {lane.toUpperCase()} · {lanes[lane] ? 'an' : 'aus'}
+							</button>
+						{/each}
+					</div>
+					<span class="text-xs text-muted">
+						Nur eine Bahn belegt? Die andere ausschalten – sie wird dann nicht zugeordnet und die
+						Aufnahme stoppt, sobald die aktive Bahn fertig ist. Geht auch vom Handy aus (Auto-Record
+						→ Kamera fernsteuern).
+					</span>
+				</div>
 				<label class="flex flex-col gap-2 sm:col-span-2">
 					<span class="flex items-center justify-between text-sm font-medium text-muted">
 						<span class="flex items-center gap-1.5">

@@ -344,10 +344,18 @@ async function canJoinForTraining(db: D1Database, user: User, ev: EventRow) {
 export async function joinStation(
 	db: D1Database,
 	user: User,
-	input: { token: string; kind: string; groupId?: string | null; eventId: string },
+	input: {
+		token: string;
+		kind: string;
+		groupId?: string | null;
+		eventId: string;
+		athleteIds?: string[];
+	},
 	now = Date.now()
 ) {
 	const station = await stationForJoinToken(db, input.token, now);
+	if (input.kind === 'athletes')
+		return joinForAthletes(db, user, station.id, input.athleteIds ?? [], now);
 	// Einzeln ohne Training: Videos landen in einem eigenen Tages-Training „Kamera-Station“
 	// (z. B. wenn man allein trainiert oder bei einer fremden Gruppe mitfilmt)
 	const ev =
@@ -412,6 +420,7 @@ export interface ConnectionRow {
 	athlete_id: string | null;
 	group_id: string | null;
 	group_name: string | null;
+	athlete_name: string | null;
 	event_id: string;
 	event_title: string | null;
 	event_date: string | null;
@@ -423,10 +432,12 @@ export interface ConnectionRow {
 export async function myConnections(db: D1Database, user: User, now = Date.now()) {
 	const { results } = await db
 		.prepare(
-			`SELECT c.id, c.station_id, c.joined_by, c.kind, c.athlete_id, c.group_id, g.name AS group_name, c.event_id,
+			`SELECT c.id, c.station_id, c.joined_by, c.kind, c.athlete_id, c.group_id, g.name AS group_name,
+				au.name AS athlete_name, c.event_id,
 				e.title AS event_title, e.date AS event_date, c.created_at, c.expires_at
 			 FROM station_connections c
 			 LEFT JOIN training_groups g ON g.id = c.group_id
+			 LEFT JOIN users au ON au.id = c.athlete_id
 			 LEFT JOIN events e ON e.id = c.event_id
 			 WHERE ${activeAtSql('?2')}
 			   AND (c.athlete_id = ?1 OR c.joined_by = ?1
@@ -455,7 +466,7 @@ export async function leaveConnection(db: D1Database, user: User, id: string, no
 		}>();
 	const allowed =
 		c &&
-		((c.kind === 'athlete' && c.athlete_id === user.id) ||
+		((c.kind === 'athlete' && (c.athlete_id === user.id || c.joined_by === user.id)) ||
 			(c.kind === 'group' &&
 				(c.joined_by === user.id ||
 					(!!c.group_id && (await canManageGroup(db, user, c.group_id))))));
@@ -467,6 +478,124 @@ export async function leaveConnection(db: D1Database, user: User, id: string, no
 }
 
 export const PERSONAL_SESSION_TITLE = 'Kamera-Station';
+
+/** Darf der Coach diese Person zur Station hinzufügen? (verbunden oder in einer eigenen Gruppe) */
+async function canAddAthlete(db: D1Database, coach: User, athleteId: string) {
+	if (coach.role !== 'coach') return false;
+	if (await isCoachOf(db, coach.id, athleteId)) return true;
+	const row = await db
+		.prepare(
+			`SELECT 1 FROM group_members a JOIN group_members c ON c.group_id = a.group_id
+			 WHERE a.user_id = ? AND a.role = 'athlete' AND c.user_id = ? AND c.role = 'coach' LIMIT 1`
+		)
+		.bind(athleteId, coach.id)
+		.first();
+	return row !== null;
+}
+
+/** Athlet:innen, die ein Coach direkt zur Station hinzufügen kann (verbunden oder aus eigenen Gruppen) */
+export async function addableAthletes(db: D1Database, coach: User) {
+	if (coach.role !== 'coach') return [];
+	const { results } = await db
+		.prepare(
+			`SELECT u.id, u.name FROM users u WHERE u.id IN (
+				SELECT athlete_id FROM coach_athletes WHERE coach_id = ?1
+				UNION
+				SELECT a.user_id FROM group_members a JOIN group_members c ON c.group_id = a.group_id
+				WHERE a.role = 'athlete' AND c.user_id = ?1 AND c.role = 'coach')
+			 ORDER BY u.name_lc`
+		)
+		.bind(coach.id)
+		.all<{ id: string; name: string }>();
+	return results;
+}
+
+/** Tages-Training „Kamera-Station“, das der Coach für eine Athlet:in anlegt (ohne Gruppe) */
+async function stationSessionFor(db: D1Database, coach: User, athleteId: string, now: number) {
+	const today = todayISO(new Date(now));
+	const existing = await db
+		.prepare(
+			`SELECT e.id FROM events e JOIN event_athletes ea ON ea.event_id = e.id AND ea.athlete_id = ?
+			 WHERE e.created_by = ? AND e.group_id IS NULL AND e.type = 'training' AND e.category = 'wand'
+			   AND e.date = ? AND e.title = ? LIMIT 1`
+		)
+		.bind(athleteId, coach.id, today, PERSONAL_SESSION_TITLE)
+		.first<{ id: string }>();
+	if (existing) return existing.id;
+	const id = crypto.randomUUID();
+	await db.batch([
+		db
+			.prepare(
+				`INSERT INTO events (id, group_id, created_by, type, category, title, location, date, end_date,
+					start_time, end_time, plan, all_athletes, created_at, updated_at)
+				 VALUES (?, NULL, ?, 'training', 'wand', ?, NULL, ?, ?, ?, NULL, NULL, 0, ?, ?)`
+			)
+			.bind(id, coach.id, PERSONAL_SESSION_TITLE, today, today, localTime(now), now, now),
+		db
+			.prepare('INSERT INTO event_athletes (event_id, athlete_id) VALUES (?, ?)')
+			.bind(id, athleteId)
+	]);
+	return id;
+}
+
+/**
+ * Coach fügt einzelne Athlet:innen aus dem eigenen Team hinzu – ohne Training: jede bekommt die
+ * Aufnahmen in die eigene Galerie (Tages-Training „Kamera-Station“). Wer an dieser Station schon
+ * selbst einzeln verbunden ist, behält die eigene Verbindung.
+ */
+async function joinForAthletes(
+	db: D1Database,
+	coach: User,
+	stationId: string,
+	athleteIds: string[],
+	now: number
+) {
+	const ids = [...new Set(athleteIds.filter(Boolean))].slice(0, 50);
+	if (coach.role !== 'coach')
+		throw new UserError('Athlet:innen hinzufügen können nur Coaches.', 403);
+	if (!ids.length) throw new UserError('Bitte wähl mindestens eine Person aus.');
+	for (const id of ids)
+		if (!(await canAddAthlete(db, coach, id)))
+			throw new UserError('Du kannst nur Athlet:innen aus deinem Team hinzufügen.', 403);
+	const statements: D1PreparedStatement[] = [];
+	let added = 0;
+	for (const athleteId of ids) {
+		const own = await db
+			.prepare(
+				`SELECT 1 FROM station_connections c WHERE c.station_id = ?1 AND c.kind = 'athlete'
+				   AND c.athlete_id = ?2 AND c.joined_by = ?2 AND ${activeAtSql('?3')}`
+			)
+			.bind(stationId, athleteId, now)
+			.first();
+		if (own) continue;
+		const eventId = await stationSessionFor(db, coach, athleteId, now);
+		statements.push(
+			db
+				.prepare(
+					`UPDATE station_connections SET ended_at = ?1
+					 WHERE ended_at IS NULL AND expires_at > ?1 AND kind = 'athlete' AND athlete_id = ?2`
+				)
+				.bind(now, athleteId),
+			db
+				.prepare(
+					`INSERT INTO station_connections (id, station_id, joined_by, kind, athlete_id, group_id, event_id,
+						created_at, expires_at) VALUES (?, ?, ?, 'athlete', ?, NULL, ?, ?, ?)`
+				)
+				.bind(
+					crypto.randomUUID(),
+					stationId,
+					coach.id,
+					athleteId,
+					eventId,
+					now,
+					now + CONNECTION_MS
+				)
+		);
+		added++;
+	}
+	if (statements.length) await db.batch(statements);
+	return { id: '', stationId, expiresAt: now + CONNECTION_MS, added };
+}
 
 /**
  * Eigenes Wand-Training für heute („Kamera-Station“) – wird wiederverwendet, damit alle Videos
@@ -1385,6 +1514,7 @@ export async function cleanupStations(db: D1Database, bucket: R2Bucket, now = Da
 	}
 	await db.batch([
 		db.prepare('DELETE FROM station_join_tokens WHERE expires_at <= ?').bind(now),
+		db.prepare('DELETE FROM station_commands WHERE created_at < ?').bind(now - 24 * 60 * 60 * 1000),
 		// Verbindungen werden nur zum Nachvollziehen gebraucht, solange Aufnahmen offen sein können
 		db
 			.prepare('DELETE FROM station_connections WHERE expires_at <= ?')
@@ -1397,4 +1527,141 @@ export async function cleanupStations(db: D1Database, bucket: R2Bucket, now = Da
 			.bind(now - 30 * 86_400_000)
 	]);
 	return { recordings, files };
+}
+
+// ---------------------------------------------------------------------------------------
+// Fernsteuerung: verbundene Handys sehen den Zustand der Station und schicken Befehle
+// ---------------------------------------------------------------------------------------
+
+export interface StationState {
+	recording: boolean;
+	recordingSince: number | null;
+	armed: boolean;
+	camera: boolean;
+	timing: string | null;
+	zoom: number | null;
+	zoomMin: number | null;
+	zoomMax: number | null;
+	/** aktive Bahnen (ausgeschaltete werden nicht zugeordnet) */
+	lanes: { a: boolean; b: boolean };
+}
+
+export type StationCommand = 'stop' | 'zoom' | 'lanes';
+const COMMAND_TTL_MS = 30_000;
+/** so lange gilt eine Station nach der letzten Meldung als erreichbar */
+export const STATION_ONLINE_MS = 10_000;
+
+function cleanState(raw: unknown): StationState | null {
+	if (!raw || typeof raw !== 'object') return null;
+	const r = raw as Record<string, unknown>;
+	const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+	const lanes = (r.lanes ?? {}) as Record<string, unknown>;
+	return {
+		recording: r.recording === true,
+		recordingSince: num(r.recordingSince),
+		armed: r.armed === true,
+		camera: r.camera === true,
+		timing: typeof r.timing === 'string' ? r.timing.slice(0, 60) : null,
+		zoom: num(r.zoom),
+		zoomMin: num(r.zoomMin),
+		zoomMax: num(r.zoomMax),
+		lanes: { a: lanes.a !== false, b: lanes.b !== false }
+	};
+}
+
+/**
+ * Kurze Meldung der Station (alle 1–2 s): Zustand speichern, offene Befehle abholen.
+ * Befehle gelten 30 s – kommt die Station nicht dran, verfallen sie.
+ */
+export async function stationPoll(
+	db: D1Database,
+	station: Station,
+	rawState: unknown,
+	now = Date.now()
+) {
+	const state = cleanState(rawState);
+	const { results } = await db
+		.prepare(
+			`SELECT id, command, value FROM station_commands
+			 WHERE station_id = ? AND done_at IS NULL AND created_at > ? ORDER BY created_at`
+		)
+		.bind(station.id, now - COMMAND_TTL_MS)
+		.all<{ id: string; command: StationCommand; value: string | null }>();
+	await db.batch([
+		db
+			.prepare('UPDATE camera_stations SET state = ?, state_at = ? WHERE id = ?')
+			.bind(state ? JSON.stringify(state) : null, now, station.id),
+		...results.map((c) =>
+			db.prepare('UPDATE station_commands SET done_at = ? WHERE id = ?').bind(now, c.id)
+		)
+	]);
+	return { commands: results };
+}
+
+/** Darf ich diese Station steuern? Nur wer gerade mit ihr verbunden ist (selbst, Gruppe, hinzugefügt). */
+async function canControl(db: D1Database, user: User, stationId: string, now: number) {
+	return (await myConnections(db, user, now)).some((c) => c.station_id === stationId);
+}
+
+/** Stationen, mit denen ich verbunden bin – samt Live-Zustand */
+export async function myStations(db: D1Database, user: User, now = Date.now()) {
+	const ids = [...new Set((await myConnections(db, user, now)).map((c) => c.station_id))];
+	if (!ids.length) return [];
+	const { results } = await db
+		.prepare(
+			`SELECT id, timing_name, state, state_at FROM camera_stations
+			 WHERE id IN (SELECT value FROM json_each(?))`
+		)
+		.bind(JSON.stringify(ids))
+		.all<{
+			id: string;
+			timing_name: string | null;
+			state: string | null;
+			state_at: number | null;
+		}>();
+	return results.map((r) => {
+		let state: StationState | null;
+		try {
+			state = r.state ? cleanState(JSON.parse(r.state)) : null;
+		} catch {
+			state = null;
+		}
+		return {
+			id: r.id,
+			timingName: r.timing_name,
+			state,
+			online: !!r.state_at && now - r.state_at < STATION_ONLINE_MS,
+			serverTime: now
+		};
+	});
+}
+
+/** Befehl an die Station: Aufnahme stoppen, zoomen, Bahnen an/aus */
+export async function sendStationCommand(
+	db: D1Database,
+	user: User,
+	stationId: string,
+	command: string,
+	value: unknown,
+	now = Date.now()
+) {
+	if (!(await canControl(db, user, stationId, now)))
+		throw new UserError('Du bist mit dieser Kamera-Station nicht verbunden.', 403);
+	let stored: string | null = null;
+	if (command === 'zoom') {
+		const z = Number(value);
+		if (!Number.isFinite(z) || z < 0.3 || z > 30) throw new UserError('Ungültiger Zoom.');
+		stored = String(Math.round(z * 100) / 100);
+	} else if (command === 'lanes') {
+		const v = (value ?? {}) as Record<string, unknown>;
+		const lanes = { a: v.a !== false, b: v.b !== false };
+		if (!lanes.a && !lanes.b) throw new UserError('Mindestens eine Bahn muss an bleiben.');
+		stored = JSON.stringify(lanes);
+	} else if (command !== 'stop') throw new UserError('Unbekannter Befehl.');
+	await db
+		.prepare(
+			'INSERT INTO station_commands (id, station_id, command, value, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+		)
+		.bind(crypto.randomUUID(), stationId, command, stored, user.id, now)
+		.run();
 }

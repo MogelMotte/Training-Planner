@@ -143,6 +143,18 @@ class StationApi(private val context: Context) {
         )
     }
 
+    data class RemoteCommand(val command: String, val value: String?)
+
+    /** Zustand für die Fernsteuerung melden und offene Befehle abholen */
+    suspend fun poll(state: JSONObject): List<RemoteCommand> {
+        val res = authed("POST", "/api/station/befehle", JSONObject().put("state", state))
+        val arr = res.optJSONArray("commands") ?: return emptyList()
+        return (0 until arr.length()).map {
+            val c = arr.getJSONObject(it)
+            RemoteCommand(c.optString("command"), if (c.isNull("value")) null else c.optString("value"))
+        }
+    }
+
     fun joinUrl(token: String) = "$server/station/beitreten?code=${java.net.URLEncoder.encode(token, "UTF-8")}"
 
     /** Rennen hat begonnen: Zugriff zum Startzeitpunkt festhalten. false = niemand verbunden. */
